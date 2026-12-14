@@ -54,14 +54,16 @@ export function humanTimeLeft(iso: string | undefined): string {
 }
 
 export function formatWindow(w: any): string {
-  const label = String(w?.label ?? w?.type ?? "window");
-  const percent = num(w?.percentUsed, 0);
+  const label = String(w?.label ?? w?.type ?? "window").slice(0, 12).padEnd(12);
+  const percent = Math.min(100, Math.max(0, Math.round(num(w?.percentUsed, 0))));
   const used = num(w?.used, 0);
   const limit = num(w?.limit, 0);
   const remaining = w?.remaining !== undefined && w?.remaining !== null ? num(w.remaining, Math.max(0, limit - used)) : Math.max(0, limit - used);
   const unit = String(w?.unit ?? "");
-  const timeLeft = humanTimeLeft(w?.resetsAt ?? "");
-  return `${label}: ${remaining} remaining of ${limit}${unit ? ` ${unit}` : ""} (${percent}%, used ${used}, resets in ${timeLeft})`;
+  const filled = Math.round((percent / 100) * 10);
+  const bar = "█".repeat(filled) + "░".repeat(10 - filled);
+  const money = (n2: number) => (unit === "usd" ? `$${n2.toFixed(2)}` : `${n2}${unit ? ` ${unit}` : ""}`);
+  return `${label} ${bar} ${percent}% · ${money(remaining)} left of ${money(limit)} · resets in ${humanTimeLeft(w?.resetsAt ?? "")}`;
 }
 
 export interface UsageRenderOptions {
@@ -73,20 +75,30 @@ export interface UsageRenderOptions {
 
 export function formatUsage(usage: any, opts: UsageRenderOptions = {}): string {
   const lines: string[] = [];
-  if (usage?.plan) {
-    lines.push(`Plan: ${usage.plan.name} (${usage.plan.tier})`);
-    if (usage.plan.periodEnd) lines.push(`Period ends: ${usage.plan.periodEnd}`);
-  } else {
-    lines.push("Plan: pay-as-you-go");
+  const hasUsage = !!usage && typeof usage === "object" && Object.keys(usage).length > 0;
+  // Warnings first: paused/out account state and owed money lead the report.
+  const st = usage?.status;
+  if (st?.state && st.state !== "ok") {
+    lines.push(`Account status: ${st.state}${st.reason ? ` — ${st.reason}` : ""}${st.resumesAt ? ` (resumes ${st.resumesAt})` : ""}`);
+  }
+  if (usage?.owedUsd != null && Number(usage.owedUsd) > 0) {
+    lines.push(`Owed: $${Number(usage.owedUsd).toFixed(2)} (repaid by next top-up or plan renewal)`);
+  }
+  if (hasUsage) {
+    if (usage?.plan) {
+      lines.push(`Plan: ${usage.plan.name} (${usage.plan.tier})`);
+      if (usage.plan.periodEnd) lines.push(`Period ends: ${usage.plan.periodEnd}`);
+    } else {
+      lines.push("Plan: pay-as-you-go");
+    }
   }
   for (const w of usage?.windows ?? []) lines.push(formatWindow(w));
   const c = usage?.credits;
   if (c && (c.remainingUsd != null || c.budgetUsd != null)) {
-    let line = `Credits: $${Number(c.remainingUsd ?? 0).toFixed(2)} remaining of $${Number(c.budgetUsd ?? 0).toFixed(2)}`;
-    if (c.usedUsd != null) line += ` (used $${Number(c.usedUsd).toFixed(2)}`;
-    if (c.availableUsd != null) line += `${c.usedUsd != null ? ", " : " ("}available $${Number(c.availableUsd).toFixed(2)}`;
-    if (c.usedUsd != null || c.availableUsd != null) line += ")";
-    lines.push(line);
+    const bits = [`$${Number(c.remainingUsd ?? 0).toFixed(2)} remaining of $${Number(c.budgetUsd ?? 0).toFixed(2)}`];
+    if (c.usedUsd != null) bits.push(`used $${Number(c.usedUsd).toFixed(2)}`);
+    if (c.availableUsd != null) bits.push(`available $${Number(c.availableUsd).toFixed(2)}`);
+    lines.push(`Credits: ${bits.join(" · ")}`);
   }
   const fx = Number(usage?.fx?.usdBdt);
   if (usage?.wallet && usage.wallet.balanceUsd !== null && usage.wallet.balanceUsd !== undefined) {
@@ -94,15 +106,8 @@ export function formatUsage(usage: any, opts: UsageRenderOptions = {}): string {
     if (Number.isFinite(fx) && fx > 0) line += ` (≈ ৳${Math.round(Number(usage.wallet.balanceUsd) * fx)} @ ${fx})`;
     lines.push(line);
   }
-  if (usage?.owedUsd != null && Number(usage.owedUsd) > 0) {
-    lines.push(`Owed: $${Number(usage.owedUsd).toFixed(2)} (repaid by next top-up or plan renewal)`);
-  }
   if (usage?.billingMode) {
     lines.push(`Billing: ${usage.billingMode}${opts.snapshot?.paidBy ? ` (last request paid by ${opts.snapshot.paidBy})` : ""}`);
-  }
-  const st = usage?.status;
-  if (st?.state && st.state !== "ok") {
-    lines.push(`Account status: ${st.state}${st.reason ? ` — ${st.reason}` : ""}${st.resumesAt ? ` (resumes ${st.resumesAt})` : ""}`);
   }
   if (usage?.bonus && usage.bonus.usd != null) {
     lines.push(`Sign-up bonus: $${Number(usage.bonus.usd).toFixed(2)}${usage.bonus.expiresAt ? ` (expires ${usage.bonus.expiresAt})` : ""} — included in wallet balance`);
@@ -110,7 +115,9 @@ export function formatUsage(usage: any, opts: UsageRenderOptions = {}): string {
   if (usage?.key?.monthlySpendCapUsd != null) lines.push(`Key cap: $${usage.key.monthlySpendCapUsd}/mo`);
   if (usage?.key?.allowedModels != null) {
     const allowed = usage.key.allowedModels as string[];
-    lines.push(`Allowed models: ${allowed.length ? allowed.join(", ") : "(none)"}`);
+    lines.push(allowed.length > 4
+      ? `Allowed models (${allowed.length}): ${allowed.slice(0, 4).join(", ")}, +${allowed.length - 4} more`
+      : `Allowed models: ${allowed.length ? allowed.join(", ") : "(none)"}`);
   }
   const snap = opts.snapshot;
   if (snap?.windowType && snap.windowRemaining !== undefined) {
@@ -121,7 +128,8 @@ export function formatUsage(usage: any, opts: UsageRenderOptions = {}): string {
   }
   const d = opts.diagnostic;
   if (d && d.count > 0) {
-    lines.push(`Catalog: ${d.count} models (${d.pricedCount} priced) via ${d.host || "stored snapshot"} · fetched ${d.at}${d.enrichmentUsed ? " · price gaps filled from tokens.bd website feed" : ""}`);
+    const shortHost = (d.host || "stored snapshot").replace(/^https:\/\//, "").split("/")[0];
+    lines.push(`Catalog: ${d.count} models (${d.pricedCount} priced) via ${shortHost} · fetched ${d.at}${d.enrichmentUsed ? " · price gaps filled from tokens.bd website feed" : ""}`);
   } else if (d?.source === "empty") {
     lines.push("Catalog: no models available to this key (no active plan / wallet balance?)");
   }

@@ -57,7 +57,7 @@ test("free vs unknown pricing stay distinct; retire metadata labels + ranks", ()
     free_requests: { limit: 50, period: "day", remaining: 38, resets_at: "2026-12-16T00:00:00Z" },
   });
   const fm = toPiModel(free, "tokens.bd", "https://api.tokens.bd/v1");
-  assert.match(fm.label, /free 38\/50/);
+  assert.match(fm.label, /free · 38 left/);
 
   const unknown = toPiModel(normalizeModel({ id: "x/unknown-1" }), "tokens.bd", "https://api.tokens.bd/v1");
   assert.equal(unknown.label, undefined);
@@ -79,13 +79,34 @@ test("capabilities.image alone enables image input", () => {
 });
 
 test("footer header status formatting", () => {
+  // Normal plan-covered turn: human label, no prefix, wallet noise hidden.
   assert.equal(
     formatHeaderStatus({ at: "", windowType: "weekly", windowUnit: "usd", windowLimit: 41, windowRemaining: 15.6, walletRemaining: 12.5 }),
-    "tokens.bd: weekly 62% · $15.60 left · wallet $12.50",
+    "week 62% · $15.60 left",
+  );
+  // Wallet-paid turn shows wallet; low wallet is flagged.
+  assert.equal(
+    formatHeaderStatus({ at: "", paidBy: "wallet", walletRemaining: 12.5 }),
+    "wallet $12.50",
+  );
+  assert.equal(
+    formatHeaderStatus({ at: "", paidBy: "wallet", walletRemaining: 3.2 }),
+    "wallet $3.20 ⚠ low",
   );
   assert.equal(
     formatHeaderStatus({ at: "", paidBy: "free", freeRemaining: 37 }),
-    "tokens.bd: free · 37 left",
+    "free · 37 left",
+  );
+  // Exhausted window surfaces the reset countdown.
+  const reset = new Date(Date.now() + 3 * 3600_000).toISOString();
+  assert.match(
+    formatHeaderStatus({ at: "", windowType: "weekly", windowUnit: "usd", windowLimit: 41, windowRemaining: 0, windowReset: reset }),
+    /^week exhausted · resets in 3h$/,
+  );
+  // Requests-unit windows carry their unit.
+  assert.equal(
+    formatHeaderStatus({ at: "", windowType: "session_5h", windowUnit: "requests", windowLimit: 1000, windowRemaining: 250 }),
+    "5h 75% · 250 req left",
   );
   assert.equal(formatHeaderStatus({ at: "" }), undefined);
 });
@@ -109,6 +130,30 @@ test("usage rendering covers credits/owed/billing/bonus/fx/key", () => {
   assert.match(out, /bonus/i);
   assert.match(out, /Key cap: \$0\/mo/);
   assert.match(out, /Last request id: req-1/);
+  // Window rendered as a bar with money + reset.
+  assert.match(out, /Weekly\s+████\S{6} 38% · \$15\.60 left of \$25\.00 · resets in/);
+  // Warnings lead the report.
+  assert.ok(out.indexOf("Owed:") < out.indexOf("Plan:"), "owed should precede plan");
+});
+
+test("usage rendering: truncation, warnings-first, honest empty fallback", () => {
+  const many = formatUsage({
+    plan: null, windows: [], wallet: null,
+    status: { state: "paused", reason: "window", resumesAt: "2099-01-01T00:00:00Z" },
+    key: { monthlySpendCapUsd: null, allowedModels: ["a/1", "b/2", "c/3", "d/4", "e/5", "f/6"] },
+  });
+  assert.ok(many.indexOf("Account status: paused") < many.indexOf("Plan:"), "status should lead");
+  assert.match(many, /Allowed models \(6\): a\/1, b\/2, c\/3, d\/4, \+2 more/);
+
+  // Empty usage (fetch-failure fallback) must not invent a plan line.
+  assert.equal(formatUsage({}), "");
+  const fallback = formatUsage({}, {
+    snapshot: { at: "", windowType: "weekly", windowUnit: "usd", windowLimit: 41, windowRemaining: 15.6 },
+    diagnostic: { at: "2026-12-15T00:00:00Z", host: "https://api.tokens.bd/v1", count: 20, pricedCount: 20, source: "live", enrichmentUsed: false },
+  });
+  assert.ok(!fallback.includes("Plan:"), "fallback must not fabricate a plan");
+  assert.match(fallback, /Last response: weekly 15\.6 left/);
+  assert.match(fallback, /Catalog: 20 models \(20 priced\) via api\.tokens\.bd/);
 });
 
 test("key validation requires tok_live_ prefix", () => {

@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Footer/status polish: human window labels (`5h`/`week`/`month`) in the
+  footer segment, reset countdowns when a window is nearly exhausted,
+  wallet shown only when relevant (paid-by-wallet or low), window
+  progress bars and warnings-first ordering in `/tokens status`,
+  allowed-models truncation, and an honest last-known fallback that no
+  longer fabricates a plan line when the usage fetch fails.
+
 ## [1.0.0] - 2026-12-15
 
 Adapter rewrite: the extension is now a thin, officially-shaped Pi

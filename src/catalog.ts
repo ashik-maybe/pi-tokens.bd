@@ -182,7 +182,7 @@ export function toPiModel(n: NormalizedModel, provider: string, baseUrl: string)
   if (tlm) model.thinkingLevelMap = tlm;
   const labels: string[] = [];
   if (n.freeRequests && Number.isFinite(n.freeRequests.remaining) && Number.isFinite(n.freeRequests.limit)) {
-    labels.push(`free ${n.freeRequests.remaining}/${n.freeRequests.limit}`);
+    labels.push(`free · ${n.freeRequests.remaining} left`);
   } else if (n.pricing && n.pricing.input === 0 && n.pricing.output === 0) {
     labels.push("free");
   }

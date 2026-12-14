@@ -20,6 +20,7 @@ import { promptForApiKey } from "./utils.js";
 import { providerApiAndBaseUrl, fetchNativeModels } from "./catalog.js";
 import { extensionState, type HeaderSnapshot } from "./state.js";
 import { registerTokensCommands } from "./commands.js";
+import { humanTimeLeft } from "./usage.js";
 
 function headerVal(headers: any, name: string): string | undefined {
   if (!headers) return undefined;
@@ -47,21 +48,46 @@ function successorFromLink(link: string | undefined): string | undefined {
   return m ? decodeURIComponent(m[1]) : undefined;
 }
 
+const WINDOW_LABELS: Record<string, string> = {
+  session_5h: "5h",
+  weekly: "week",
+  monthly: "month",
+  period: "period",
+};
+
 export function formatHeaderStatus(s: HeaderSnapshot): string | undefined {
   const parts: string[] = [];
   if (s.paidBy === "free" && s.freeRemaining !== undefined) {
     parts.push(`free · ${s.freeRemaining} left`);
-  } else {
-    if (s.windowType && s.windowLimit && s.windowLimit > 0 && s.windowRemaining !== undefined) {
-      const pct = Math.round(100 * (1 - s.windowRemaining / s.windowLimit));
-      const money = s.windowUnit === "usd" ? `$${s.windowRemaining.toFixed(2)} left` : `${s.windowRemaining} left`;
-      parts.push(`${s.windowType} ${pct}% · ${money}`);
-    } else if (s.creditsRemaining !== undefined) {
-      parts.push(`credits $${s.creditsRemaining.toFixed(2)} left`);
-    }
-    if (s.walletRemaining !== undefined) parts.push(`wallet $${s.walletRemaining.toFixed(2)}`);
+    return parts.join(" · ");
   }
-  return parts.length ? `tokens.bd: ${parts.join(" · ")}` : undefined;
+  let hasWindow = false;
+  if (s.windowType && s.windowLimit && s.windowLimit > 0 && s.windowRemaining !== undefined) {
+    hasWindow = true;
+    const pct = Math.min(100, Math.max(0, Math.round(100 * (1 - s.windowRemaining / s.windowLimit))));
+    const label = WINDOW_LABELS[s.windowType] ?? s.windowType.replaceAll("_", " ");
+    const reset = s.windowReset ? ` · resets in ${humanTimeLeft(s.windowReset)}` : "";
+    if (pct >= 100 || s.windowRemaining === 0) {
+      parts.push(`${label} exhausted${reset}`);
+    } else {
+      const left = s.windowUnit === "usd"
+        ? `$${s.windowRemaining.toFixed(2)} left`
+        : s.windowUnit
+          ? `${s.windowRemaining} ${s.windowUnit === "requests" ? "req" : s.windowUnit} left`
+          : `${s.windowRemaining} left`;
+      parts.push(`${label} ${pct}% · ${left}${pct >= 75 && s.windowReset ? reset : ""}`);
+    }
+  } else if (s.creditsRemaining !== undefined) {
+    parts.push(`credits $${s.creditsRemaining.toFixed(2)} left`);
+  }
+  // Wallet only when relevant: it paid, nothing else to show, or it's low.
+  if (s.walletRemaining !== undefined) {
+    const low = s.walletRemaining < 5;
+    if (s.paidBy === "wallet" || (!hasWindow && s.creditsRemaining === undefined) || low) {
+      parts.push(`wallet $${s.walletRemaining.toFixed(2)}${low ? " ⚠ low" : ""}`);
+    }
+  }
+  return parts.length ? parts.join(" · ") : undefined;
 }
 
 export default function (pi: ExtensionAPI) {
