@@ -1,114 +1,43 @@
-// Usage discovery, alerts and model-usage tracking.
-//
-// Contract with tokens.bd (docs/models-and-usage.md):
-//   GET /v1/tokens/usage -> { plan, wallet: { balanceUsd }, windows[] }
-//   Each window: { type, unit, label, used, limit, remaining, percentUsed, resetsAt }
-//   USD-unit windows are needed for spend projection; `requests`-unit windows
-//   carry no price. `session_5h` has no monthly-equivalent projection.
-//
-// The poller (wired from index.ts) runs every 60 s. It persists a
-// `tokens-usage` session entry ONLY when the window/wallet signature moves,
-// otherwise it would append one entry per poll and grow the session file.
+// Usage snapshot: one on-demand GET /v1/tokens/usage, rendered verbatim.
+// No polling, no local ledger — tokens.bd is the system of record for
+// windows, credits, and wallet; history lives in their dashboard/CSV.
 
-import {
-  USAGE_URL,
-} from "./config.js";
-import {
-  resolveApiKey,
-  timeoutSignal,
-} from "./utils.js";
-import {
-  extensionState,
-} from "./state.js";
+import { altHostUrl, getGatewayBases, timeoutSignal } from "./config.js";
+import type { CatalogDiagnostic, HeaderSnapshot } from "./state.js";
 
 export async function fetchUsage(apiKey: string): Promise<any | null> {
-  try {
-    const res = await fetch(USAGE_URL, {
+  const bases = await getGatewayBases();
+  const url = `${bases.openaiBaseUrl}/tokens/usage`;
+  const attempt = async (u: string) => {
+    const res = await fetch(u, {
       headers: { Authorization: `Bearer ${apiKey}` },
       signal: timeoutSignal(10_000),
     });
+    return res;
+  };
+  try {
+    let res = await attempt(url);
+    if (!res.ok && res.status >= 500) {
+      const alt = altHostUrl(url);
+      if (alt !== url) res = await attempt(alt);
+    }
     if (!res.ok) return null;
     return await res.json();
   } catch {
-    return null;
+    try {
+      const alt = altHostUrl(url);
+      if (alt === url) return null;
+      const res = await attempt(alt);
+      return res.ok ? await res.json() : null;
+    } catch {
+      return null;
+    }
   }
 }
 
-export const USAGE_ALERT_THRESHOLDS = [
-  { percent: 75, level: "info" as const, note: "75% used" },
-  { percent: 90, level: "warning" as const, note: "90% used — compact in Pi (/compact) or switch cheaper model" },
-  { percent: 100, level: "warning" as const, note: "window exhausted — expect 429 window_exhausted until reset" },
-];
-
-const usageAlertMemory = new Map<string, number>();
-
-// Signature covers every field the UI renders. Any movement re-persists;
-// identical windows collapse into one entry.
-let lastUsageSignature: string | null = null;
-
-function usageSignature(usage: any): string {
-  const wallet = usage?.wallet?.balanceUsd ?? null;
-  const windows = (usage?.windows ?? [])
-    .map((w: any) => [w?.type, w?.unit, w?.limit, w?.used, w?.percentUsed, w?.resetsAt].join(":"))
-    .join("|");
-  return `${wallet}|${windows}`;
-}
-
-export async function refreshUsage(_pi: { appendEntry: (k: string, v: any) => void; events: { emit: (n: string, v: any) => void } }, ctx: any): Promise<void> {
-  const apiKey = await resolveApiKey(ctx);
-  if (!apiKey) return;
-  const usage = await fetchUsage(apiKey);
-  if (!usage) return;
-  extensionState.lastUsage = usage;
-  const signature = usageSignature(usage);
-  if (signature !== lastUsageSignature) {
-    lastUsageSignature = signature;
-    const entry = {
-      date: new Date().toISOString(),
-      wallet: usage.wallet?.balanceUsd ?? null,
-      windows: (usage.windows ?? []).map((w: any) => ({ type: w.type, used: w.used, limit: w.limit, percentUsed: w.percentUsed, unit: w.unit })),
-    };
-    _pi.appendEntry("tokens-usage", entry);
-  }
-  _pi.events.emit("tokens:usage-updated", {
-    wallet: usage.wallet?.balanceUsd ?? null,
-    percentUsed: usage.windows?.[0]?.percentUsed ?? 0,
-    plan: usage.plan,
-    windows: usage.windows,
-  });
-  checkUsageAlerts(usage, ctx?.ui);
-}
-
-// Local numeric coercion, same semantics as utils.num but not exported
-// (keeps this module's public surface small).
 function num(value: unknown, fallback: number): number {
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-// One alert per (window, threshold, reset cycle), once per session. `used`
-// and `percentUsed` rise per request; the memory map suppresses repeats.
-// Memory is keyed by reset time so a new window cycle re-arms the alerts.
-export function checkUsageAlerts(usage: any, ui?: { notify?: (msg: string, level: string) => void }): void {
-  if (!usage) return;
-  for (const w of usage.windows ?? []) {
-    const label = String(w?.label ?? w?.type ?? "window");
-    const unit = String(w?.unit ?? "");
-    const resetsAt = String(w?.resetsAt ?? "");
-    const used = num(w?.used, 0);
-    const limit = num(w?.limit, 0);
-    const percent = num(w?.percentUsed, 0);
-    for (const threshold of USAGE_ALERT_THRESHOLDS) {
-      if (percent < threshold.percent) continue;
-      const key = `${w?.type ?? label}:${resetsAt}:${threshold.percent}`;
-      const previous = usageAlertMemory.get(key) ?? -1;
-      if (previous >= threshold.percent) continue;
-      usageAlertMemory.set(key, percent);
-      const msg = `tokens.bd: ${label} ${threshold.note} (${percent}% of ${limit}${unit ? ` ${unit}` : ""}, used ${used}, resets ${resetsAt || "unknown"})`;
-      try { ui?.notify?.(msg, threshold.level); } catch {}
-      break;
-    }
-  }
 }
 
 export function humanTimeLeft(iso: string | undefined): string {
@@ -135,39 +64,68 @@ export function formatWindow(w: any): string {
   return `${label}: ${remaining} remaining of ${limit}${unit ? ` ${unit}` : ""} (${percent}%, used ${used}, resets in ${timeLeft})`;
 }
 
-// Project a monthly spend figure for the current plan window, in USD.
-// Only usd-unit windows count; `requests` windows carry no price. Only
-// weekly/monthly plan windows project; a session_5h window has no monthly
-// equivalent. Returns null when nothing qualifies.
-export function projectedMonthlySpend(usage: any): number | null {
-  let projected: number | null = null;
-  for (const w of usage?.windows ?? []) {
-    if (w?.unit && w.unit !== "usd") continue;
-    const limit = Number(w?.limit ?? 0);
-    const percent = Number(w?.percentUsed ?? 0);
-    if (!Number.isFinite(limit) || !Number.isFinite(percent) || limit <= 0) continue;
-    const spent = (limit * percent) / 100;
-    const monthly = w?.type === "weekly" ? (spent * 30) / 7 : w?.type === "monthly" ? spent : null;
-    if (monthly === null) continue;
-    projected = projected === null ? monthly : Math.max(projected, monthly);
-  }
-  return projected;
+export interface UsageRenderOptions {
+  snapshot?: HeaderSnapshot | null;
+  lastRequestId?: string | null;
+  lastRetryAfterSeconds?: number | null;
+  diagnostic?: CatalogDiagnostic | null;
 }
 
-// Count model usage per session for `/tokens history --by-model`.
-// Pi's footer and auto-compaction own context pressure; this hook only tallies.
-export function createModelUsageTracker() {
-  return async (event: any, ctx: any) => {
-    try {
-      const payload = event?.payload;
-      if (payload === undefined || typeof payload !== "object") return undefined;
-      const hint = String(payload.model ?? ctx?.model?.id ?? "").toLowerCase();
-      if (hint) {
-        extensionState.modelUsage[hint] = (extensionState.modelUsage[hint] ?? 0) + 1;
-      }
-      return undefined;
-    } catch {
-      return undefined;
-    }
-  };
+export function formatUsage(usage: any, opts: UsageRenderOptions = {}): string {
+  const lines: string[] = [];
+  if (usage?.plan) {
+    lines.push(`Plan: ${usage.plan.name} (${usage.plan.tier})`);
+    if (usage.plan.periodEnd) lines.push(`Period ends: ${usage.plan.periodEnd}`);
+  } else {
+    lines.push("Plan: pay-as-you-go");
+  }
+  for (const w of usage?.windows ?? []) lines.push(formatWindow(w));
+  const c = usage?.credits;
+  if (c && (c.remainingUsd != null || c.budgetUsd != null)) {
+    let line = `Credits: $${Number(c.remainingUsd ?? 0).toFixed(2)} remaining of $${Number(c.budgetUsd ?? 0).toFixed(2)}`;
+    if (c.usedUsd != null) line += ` (used $${Number(c.usedUsd).toFixed(2)}`;
+    if (c.availableUsd != null) line += `${c.usedUsd != null ? ", " : " ("}available $${Number(c.availableUsd).toFixed(2)}`;
+    if (c.usedUsd != null || c.availableUsd != null) line += ")";
+    lines.push(line);
+  }
+  const fx = Number(usage?.fx?.usdBdt);
+  if (usage?.wallet && usage.wallet.balanceUsd !== null && usage.wallet.balanceUsd !== undefined) {
+    let line = `Wallet: $${Number(usage.wallet.balanceUsd).toFixed(2)} USD`;
+    if (Number.isFinite(fx) && fx > 0) line += ` (≈ ৳${Math.round(Number(usage.wallet.balanceUsd) * fx)} @ ${fx})`;
+    lines.push(line);
+  }
+  if (usage?.owedUsd != null && Number(usage.owedUsd) > 0) {
+    lines.push(`Owed: $${Number(usage.owedUsd).toFixed(2)} (repaid by next top-up or plan renewal)`);
+  }
+  if (usage?.billingMode) {
+    lines.push(`Billing: ${usage.billingMode}${opts.snapshot?.paidBy ? ` (last request paid by ${opts.snapshot.paidBy})` : ""}`);
+  }
+  const st = usage?.status;
+  if (st?.state && st.state !== "ok") {
+    lines.push(`Account status: ${st.state}${st.reason ? ` — ${st.reason}` : ""}${st.resumesAt ? ` (resumes ${st.resumesAt})` : ""}`);
+  }
+  if (usage?.bonus && usage.bonus.usd != null) {
+    lines.push(`Sign-up bonus: $${Number(usage.bonus.usd).toFixed(2)}${usage.bonus.expiresAt ? ` (expires ${usage.bonus.expiresAt})` : ""} — included in wallet balance`);
+  }
+  if (usage?.key?.monthlySpendCapUsd != null) lines.push(`Key cap: $${usage.key.monthlySpendCapUsd}/mo`);
+  if (usage?.key?.allowedModels != null) {
+    const allowed = usage.key.allowedModels as string[];
+    lines.push(`Allowed models: ${allowed.length ? allowed.join(", ") : "(none)"}`);
+  }
+  const snap = opts.snapshot;
+  if (snap?.windowType && snap.windowRemaining !== undefined) {
+    lines.push(`Last response: ${snap.windowType} ${snap.windowRemaining} left${snap.windowReset ? ` (resets ${snap.windowReset})` : ""}${snap.paidBy ? `, paid by ${snap.paidBy}` : ""}`);
+  }
+  if (snap?.deprecation) {
+    lines.push(`Last model retires: ${snap.deprecation}${snap.successor ? ` — successor: ${snap.successor}` : ""}`);
+  }
+  const d = opts.diagnostic;
+  if (d && d.count > 0) {
+    lines.push(`Catalog: ${d.count} models (${d.pricedCount} priced) via ${d.host || "stored snapshot"} · fetched ${d.at}${d.enrichmentUsed ? " · price gaps filled from tokens.bd website feed" : ""}`);
+  } else if (d?.source === "empty") {
+    lines.push("Catalog: no models available to this key (no active plan / wallet balance?)");
+  }
+  if (opts.lastRequestId) lines.push(`Last request id: ${opts.lastRequestId}`);
+  if (opts.lastRetryAfterSeconds != null) lines.push(`Last Retry-After: ${opts.lastRetryAfterSeconds}s`);
+  return lines.join("\n");
 }
