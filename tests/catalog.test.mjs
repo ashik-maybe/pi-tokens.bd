@@ -11,6 +11,8 @@ const docModel = {
   context_length: 1000000,
   max_output_tokens: 64000,
   pricing: { input: 0.3, output: 1.2, cache_read: 0.01 },
+  pricing_bdt: { input: 36, output: 144 },
+  free_requests: { limit: 50, period: "day", after_limit: "charge", remaining: 38, resets_at: "2026-12-16T00:00:00Z" },
   reasoning: true,
   reasoning_efforts: ["low", "medium", "high", "max"],
   input_modalities: ["text", "image", "pdf"],
@@ -21,6 +23,8 @@ test("documented /v1/models shape maps fully", () => {
   const n = normalizeModel(docModel);
   assert.equal(n.contextWindow, 1000000);
   assert.equal(n.maxTokens, 64000);
+  assert.deepEqual(n.pricingBdt, { input: 36, output: 144 });
+  assert.equal(n.freeRequests.afterLimit, "charge");
   assert.deepEqual(n.pricing.input, 0.3);
   const m = toPiModel(n, "tokens.bd", "https://api.tokens.bd/v1");
   assert.equal(m.cost.cacheRead, 0.01);
@@ -29,7 +33,7 @@ test("documented /v1/models shape maps fully", () => {
   assert.equal(m.thinkingLevelMap.low, "low");
   assert.equal(m.thinkingLevelMap.minimal, null);
   assert.equal(m.thinkingLevelMap.max, "max");
-  assert.equal(m.label, undefined);
+  assert.equal(m.label, "free · 38 left");
 });
 
 test("website feed fills gaps incl. prices.cacheRead (regression)", () => {
@@ -154,6 +158,45 @@ test("usage rendering: truncation, warnings-first, honest empty fallback", () =>
   assert.ok(!fallback.includes("Plan:"), "fallback must not fabricate a plan");
   assert.match(fallback, /Last response: weekly 15\.6 left/);
   assert.match(fallback, /Catalog: 20 models \(20 priced\) via api\.tokens\.bd/);
+});
+
+test("full-data extras: current model, wallet reason, resolved alias, attempts, rate limit", () => {
+  const out = formatUsage(
+    { plan: { name: "P", tier: "monthly" }, windows: [], wallet: { balanceUsd: 1 } },
+    {
+      snapshot: {
+        at: "", windowType: "weekly", windowUnit: "usd", windowRemaining: 2, windowReset: "2099-01-01T00:00:00Z",
+        paidBy: "wallet", walletReason: "limit", modelAlias: "auto", resolvedModel: "x/served-1",
+        attempts: 3, rateLimitRemaining: 44, rateLimitLimit: 60, rateLimitReset: "23s",
+      },
+      lastError: { code: "window_exhausted", at: "2026-12-15T00:00:00Z" },
+      currentModel: {
+        id: "x/served-1",
+        detail: {
+          pricing: { input: 0.3, output: 1.2, cacheRead: 0.01 },
+          pricingBdt: { input: 36, output: 144 },
+          capabilities: { tools: true, image: true },
+          inputModalities: ["text", "image", "pdf"],
+          freeRequests: { limit: 50, remaining: 38, period: "day", resetsAt: "2026-12-16T00:00:00Z", afterLimit: "charge" },
+          retiresAt: "2027-01-15T00:00:00Z", successor: "x/new-1",
+          reasoning: true, reasoningEfforts: ["low", "high"],
+          contextWindow: 1000000, maxTokens: 64000,
+        },
+      },
+    },
+  );
+  assert.match(out, /Current model: x\/served-1/);
+  assert.match(out, /Price: \$0\.3\/M in · \$1\.2\/M out · cache \$0\.01\/M \(৳36 in · ৳144 out\)/);
+  assert.match(out, /Accepts: text, image, pdf · tools yes/);
+  assert.match(out, /Reasoning: efforts low, high/);
+  assert.match(out, /Free: 38\/50 left per day · resets 2026-12-16 · then charges/);
+  assert.match(out, /Retires: 2027-01-15 → successor x\/new-1/);
+  assert.match(out, /paid by wallet \(limit\)/);
+  assert.match(out, /via auto → x\/served-1/);
+  assert.match(out, /3 provider attempts/);
+  assert.match(out, /Rate limit: 44 req left this minute of 60 · resets in 23s/);
+  assert.match(out, /Last error: window_exhausted/);
+  assert.match(out, /History, charts & per-model allowances: https:\/\/tokens\.bd\/dashboard\/usage/);
 });
 
 test("key validation requires tok_live_ prefix", () => {

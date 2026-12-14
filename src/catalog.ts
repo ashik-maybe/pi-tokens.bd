@@ -45,11 +45,12 @@ export interface NormalizedModel {
   contextWindow: number;
   maxTokens: number;
   pricing: NormalizedPricing | null;
+  pricingBdt: { input: number; output: number } | null;
   reasoning: boolean;
   reasoningEfforts: string[] | null;
   inputModalities: string[];
   capabilities: Record<string, boolean | null>;
-  freeRequests: { limit?: number; remaining?: number; period?: string; resetsAt?: string } | null;
+  freeRequests: { limit?: number; remaining?: number; period?: string; resetsAt?: string; afterLimit?: string } | null;
   retiresAt: string | null;
   successor: string | null;
 }
@@ -125,12 +126,16 @@ export function normalizeModel(raw: any, enr?: EnrichmentEntry): NormalizedModel
   const modalitiesRaw = raw?.input_modalities ?? raw?.inputModalities ?? raw?.input ?? enr?.inputModalities ?? [];
   const pricing = extractPricing([raw?.pricing, raw?.prices, ...(enr?.pricingSources ?? [])]);
   const fr = raw?.free_requests ?? raw?.freeRequests;
+  const bdtObj = raw?.pricing_bdt ?? raw?.pricingBdt;
+  const bdtInput = priceFrom([bdtObj], ["input"]) ?? priceFrom(enr?.pricingSources ?? [], ["inputPricePerMillionBdt"]);
+  const bdtOutput = priceFrom([bdtObj], ["output"]) ?? priceFrom(enr?.pricingSources ?? [], ["outputPricePerMillionBdt"]);
   return {
     id,
     name: String(raw?.name ?? raw?.displayName ?? id),
     contextWindow: num(raw?.context_length ?? raw?.contextWindow ?? enr?.contextWindow, 128000),
     maxTokens: num(raw?.max_output_tokens ?? raw?.maxTokens ?? raw?.max_tokens, 8192),
     pricing,
+    pricingBdt: bdtInput !== undefined && bdtOutput !== undefined ? { input: bdtInput, output: bdtOutput } : null,
     reasoning: reasoningEfforts ? true : Boolean(reasoningRaw),
     reasoningEfforts,
     inputModalities: asStringArray(modalitiesRaw),
@@ -141,6 +146,7 @@ export function normalizeModel(raw: any, enr?: EnrichmentEntry): NormalizedModel
           remaining: num(fr.remaining, NaN),
           period: typeof fr.period === "string" ? fr.period : undefined,
           resetsAt: typeof fr.resets_at === "string" ? fr.resets_at : typeof fr.resetsAt === "string" ? fr.resetsAt : undefined,
+          afterLimit: typeof fr.after_limit === "string" ? fr.after_limit : typeof fr.afterLimit === "string" ? fr.afterLimit : undefined,
         }
       : null,
     retiresAt: typeof (raw?.retires_at ?? raw?.retiresAt) === "string" ? String(raw?.retires_at ?? raw?.retiresAt) : null,
@@ -302,6 +308,19 @@ export async function fetchNativeModels(context: RefreshModelsContext, provider:
   lastNormalized = normalized;
   const priced = normalized.filter((n) => n.pricing);
   extensionState.modelPricing = Object.fromEntries(priced.map((n) => [n.id, { input: n.pricing!.input, output: n.pricing!.output }]));
+  extensionState.modelDetails = Object.fromEntries(normalized.map((n) => [n.id, {
+    pricing: n.pricing,
+    pricingBdt: n.pricingBdt,
+    capabilities: n.capabilities,
+    inputModalities: n.inputModalities,
+    freeRequests: n.freeRequests,
+    retiresAt: n.retiresAt,
+    successor: n.successor,
+    reasoning: n.reasoning,
+    reasoningEfforts: n.reasoningEfforts,
+    contextWindow: n.contextWindow,
+    maxTokens: n.maxTokens,
+  }]));
   extensionState.diagnostics = {
     at: new Date().toISOString(),
     host: result.host,

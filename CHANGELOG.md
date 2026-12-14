@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- Full use of remaining free tokens.bd data (no extra requests): BDT
+  per-model prices, catalog successor + free-allowance window, and
+  capability details in a `/tokens status` current-model block;
+  wallet-reason, resolved-model/alias, provider attempts, and
+  rate-limit headers in the last-response diagnostics; last gateway
+  error code; dashboard history link.
+
 ### Changed
 
 - Footer/status polish: human window labels (`5h`/`week`/`month`) in the

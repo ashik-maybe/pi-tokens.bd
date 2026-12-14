@@ -3,7 +3,7 @@
 // windows, credits, and wallet; history lives in their dashboard/CSV.
 
 import { altHostUrl, getGatewayBases, timeoutSignal } from "./config.js";
-import type { CatalogDiagnostic, HeaderSnapshot } from "./state.js";
+import type { CatalogDiagnostic, HeaderSnapshot, ModelDetail } from "./state.js";
 
 export async function fetchUsage(apiKey: string): Promise<any | null> {
   const bases = await getGatewayBases();
@@ -71,6 +71,37 @@ export interface UsageRenderOptions {
   lastRequestId?: string | null;
   lastRetryAfterSeconds?: number | null;
   diagnostic?: CatalogDiagnostic | null;
+  currentModel?: { id: string; detail?: ModelDetail } | null;
+  lastError?: { code: string; at: string } | null;
+}
+
+function formatCurrentModel(id: string, d: ModelDetail): string[] {
+  const lines = [`Current model: ${id}`];
+  if (d.pricing) {
+    let line = `  Price: $${d.pricing.input}/M in · $${d.pricing.output}/M out`;
+    if (d.pricing.cacheRead !== undefined) line += ` · cache $${d.pricing.cacheRead}/M`;
+    if (d.pricingBdt) line += ` (৳${d.pricingBdt.input} in · ৳${d.pricingBdt.output} out)`;
+    lines.push(line);
+  }
+  lines.push(`  Context: ${d.contextWindow.toLocaleString()} · max output ${d.maxTokens.toLocaleString()}`);
+  const accepts = [...new Set([...(d.inputModalities.length ? d.inputModalities : ["text"])])];
+  const tools = d.capabilities.tools === true ? "tools yes" : d.capabilities.tools === false ? "tools no" : "tools unknown";
+  lines.push(`  Accepts: ${accepts.join(", ")} · ${tools}`);
+  if (d.reasoning) {
+    lines.push(`  Reasoning: ${d.reasoningEfforts?.length ? `efforts ${d.reasoningEfforts.join(", ")}` : "yes (efforts not listed; gateway-managed)"}`);
+  }
+  if (d.freeRequests && d.freeRequests.remaining !== undefined) {
+    let line = `  Free: ${d.freeRequests.remaining}/${d.freeRequests.limit ?? "?"} left`;
+    if (d.freeRequests.period) line += ` per ${d.freeRequests.period}`;
+    if (d.freeRequests.resetsAt) line += ` · resets ${d.freeRequests.resetsAt.slice(0, 10)}`;
+    if (d.freeRequests.afterLimit === "charge") line += " · then charges";
+    else if (d.freeRequests.afterLimit === "block") line += " · then blocks";
+    lines.push(line);
+  }
+  if (d.retiresAt) {
+    lines.push(`  Retires: ${d.retiresAt.slice(0, 10)}${d.successor ? ` → successor ${d.successor}` : ""}`);
+  }
+  return lines;
 }
 
 export function formatUsage(usage: any, opts: UsageRenderOptions = {}): string {
@@ -119,9 +150,26 @@ export function formatUsage(usage: any, opts: UsageRenderOptions = {}): string {
       ? `Allowed models (${allowed.length}): ${allowed.slice(0, 4).join(", ")}, +${allowed.length - 4} more`
       : `Allowed models: ${allowed.length ? allowed.join(", ") : "(none)"}`);
   }
+  if (hasUsage && opts.currentModel?.id) {
+    if (opts.currentModel.detail) lines.push(...formatCurrentModel(opts.currentModel.id, opts.currentModel.detail));
+    else lines.push(`Current model: ${opts.currentModel.id}`);
+  }
   const snap = opts.snapshot;
   if (snap?.windowType && snap.windowRemaining !== undefined) {
-    lines.push(`Last response: ${snap.windowType} ${snap.windowRemaining} left${snap.windowReset ? ` (resets ${snap.windowReset})` : ""}${snap.paidBy ? `, paid by ${snap.paidBy}` : ""}`);
+    let line = `Last response: ${snap.windowType} ${snap.windowRemaining} left${snap.windowReset ? ` (resets ${snap.windowReset})` : ""}`;
+    if (snap.paidBy) line += `, paid by ${snap.paidBy}${snap.paidBy === "wallet" && snap.walletReason ? ` (${snap.walletReason})` : ""}`;
+    if (snap.modelAlias && snap.resolvedModel) line += `, via ${snap.modelAlias} → ${snap.resolvedModel}`;
+    else if (snap.resolvedModel) line += `, served by ${snap.resolvedModel}`;
+    if (snap.attempts !== undefined && snap.attempts > 1) line += `, ${snap.attempts} provider attempts`;
+    lines.push(line);
+  } else if (snap?.resolvedModel || snap?.modelAlias) {
+    lines.push(`Last response: served by ${snap.resolvedModel ?? "?"}${snap.modelAlias ? ` (via ${snap.modelAlias})` : ""}`);
+  }
+  if (snap?.rateLimitRemaining !== undefined) {
+    lines.push(`Rate limit: ${snap.rateLimitRemaining} req left this minute${snap.rateLimitLimit !== undefined ? ` of ${snap.rateLimitLimit}` : ""}${snap.rateLimitReset ? ` · resets in ${snap.rateLimitReset}` : ""}`);
+  }
+  if (opts.lastError) {
+    lines.push(`Last error: ${opts.lastError.code} (${opts.lastError.at}) — quote the request id below for support`);
   }
   if (snap?.deprecation) {
     lines.push(`Last model retires: ${snap.deprecation}${snap.successor ? ` — successor: ${snap.successor}` : ""}`);
@@ -135,5 +183,6 @@ export function formatUsage(usage: any, opts: UsageRenderOptions = {}): string {
   }
   if (opts.lastRequestId) lines.push(`Last request id: ${opts.lastRequestId}`);
   if (opts.lastRetryAfterSeconds != null) lines.push(`Last Retry-After: ${opts.lastRetryAfterSeconds}s`);
+  if (hasUsage) lines.push("History, charts & per-model allowances: https://tokens.bd/dashboard/usage");
   return lines.join("\n");
 }

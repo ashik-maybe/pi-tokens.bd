@@ -74,8 +74,11 @@ tokens are not billed or metered.
   estimate (deals, free allowances).
 - **`/tokens status`** — plan, windows (reset times), credits, wallet
   (USD + BDT at the published FX rate), amount owed, what pays
-  (plan/auto/wallet), account status, bonus, key cap/allowlist, plus the
-  last request id for support tickets.
+  (plan/auto/wallet), account status, bonus, key cap/allowlist, the
+  active model's prices (USD + BDT), capabilities, free allowance and
+  retirement successor, last-response diagnostics (who actually served
+  the request, why the wallet paid, rate-limit remainder, last error),
+  and the last request id for support tickets.
 - **`/tokens count [--model <id>] <text>`** — input-token count via the
   documented count-tokens endpoint (never billed), labelled
   provider-exact or gateway-estimated per its response header.

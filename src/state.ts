@@ -16,10 +16,31 @@ export interface HeaderSnapshot {
   creditsRemaining?: number;
   walletRemaining?: number;
   paidBy?: string;
+  walletReason?: string;
+  attempts?: number;
+  rateLimitLimit?: number;
+  rateLimitRemaining?: number;
+  rateLimitReset?: string;
+  modelAlias?: string;
+  resolvedModel?: string;
   freeRemaining?: number;
   freeLimit?: number;
   deprecation?: string;
   successor?: string;
+}
+
+export interface ModelDetail {
+  pricing: { input: number; output: number; cacheRead?: number; cacheWrite?: number } | null;
+  pricingBdt: { input: number; output: number } | null;
+  capabilities: Record<string, boolean | null>;
+  inputModalities: string[];
+  freeRequests: { limit?: number; remaining?: number; period?: string; resetsAt?: string; afterLimit?: string } | null;
+  retiresAt: string | null;
+  successor: string | null;
+  reasoning: boolean;
+  reasoningEfforts: string[] | null;
+  contextWindow: number;
+  maxTokens: number;
 }
 
 export interface CatalogDiagnostic {
@@ -37,4 +58,6 @@ export const extensionState = {
   lastHeaderSnapshot: null as HeaderSnapshot | null,
   diagnostics: null as CatalogDiagnostic | null,
   modelPricing: {} as Record<string, { input: number; output: number }>,
+  modelDetails: {} as Record<string, ModelDetail>,
+  lastError: null as { code: string; at: string } | null,
 };

@@ -164,6 +164,13 @@ export default function (pi: ExtensionAPI) {
         creditsRemaining: numHeader(headers, "x-tokens-credits-remaining"),
         walletRemaining: numHeader(headers, "x-tokens-wallet-remaining"),
         paidBy: headerVal(headers, "x-tokens-paid-by"),
+        walletReason: headerVal(headers, "x-tokens-wallet-reason"),
+        attempts: numHeader(headers, "x-tokens-attempts"),
+        rateLimitLimit: numHeader(headers, "x-ratelimit-limit-requests"),
+        rateLimitRemaining: numHeader(headers, "x-ratelimit-remaining-requests"),
+        rateLimitReset: headerVal(headers, "x-ratelimit-reset-requests"),
+        modelAlias: headerVal(headers, "x-tokens-model-alias"),
+        resolvedModel: headerVal(headers, "x-tokens-resolved-model"),
         freeRemaining: numHeader(headers, "x-tokens-free-requests-remaining"),
         freeLimit: numHeader(headers, "x-tokens-free-requests-limit"),
         deprecation: headerVal(headers, "x-tokens-deprecation"),
@@ -171,12 +178,30 @@ export default function (pi: ExtensionAPI) {
       };
       if (
         snapshot.windowType !== undefined || snapshot.creditsRemaining !== undefined ||
-        snapshot.walletRemaining !== undefined || snapshot.paidBy !== undefined
+        snapshot.walletRemaining !== undefined || snapshot.paidBy !== undefined ||
+        snapshot.resolvedModel !== undefined || snapshot.rateLimitRemaining !== undefined
       ) {
         extensionState.lastHeaderSnapshot = snapshot;
         setStatus(ctx, formatHeaderStatus(snapshot));
       }
     } catch { /* swallow: display-only hook */ }
+  });
+
+  // Display-only last-error capture for /tokens status (no classification,
+  // no routing effect): pull the gateway `code` out of Pi's error message.
+  pi.on("message_end" as any, async (event: any, _ctx: any) => {
+    try {
+      const msg = event?.message;
+      const provider = String(msg?.provider ?? "");
+      if (!provider.startsWith("tokens.bd") && msg?.provider !== undefined) return;
+      const errText = typeof msg?.errorMessage === "string" ? msg.errorMessage : "";
+      if (errText) {
+        const m = errText.match(/"code"\s*:\s*"([A-Za-z0-9_-]{2,64})"/);
+        extensionState.lastError = { code: m ? m[1] : (msg?.stopReason ?? "error"), at: new Date().toISOString() };
+      } else if (msg?.stopReason === "stop" || msg?.stopReason === "length") {
+        extensionState.lastError = null;
+      }
+    } catch { /* swallow */ }
   });
 
   // Footer segment belongs to tokens.bd models only.

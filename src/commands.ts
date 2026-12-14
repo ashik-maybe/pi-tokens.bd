@@ -16,11 +16,15 @@ export function registerTokensCommands(pi: any): void {
       return;
     }
     const usage = await fetchUsage(apiKey);
+    const current: any = ctx?.model ?? ctx?.currentModel;
+    const currentIsTokens = typeof current?.provider === "string" && current.provider.startsWith("tokens.bd") && typeof current?.id === "string";
     const opts = {
       snapshot: extensionState.lastHeaderSnapshot,
       lastRequestId: extensionState.lastRequestId,
       lastRetryAfterSeconds: extensionState.lastRetryAfterSeconds,
       diagnostic: extensionState.diagnostics,
+      lastError: extensionState.lastError,
+      currentModel: currentIsTokens ? { id: current.id, detail: extensionState.modelDetails[current.id] } : null,
     };
     if (!usage) {
       const fallback = formatUsage({}, opts);
