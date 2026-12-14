@@ -37,9 +37,4 @@ export const extensionState = {
   lastHeaderSnapshot: null as HeaderSnapshot | null,
   diagnostics: null as CatalogDiagnostic | null,
   modelPricing: {} as Record<string, { input: number; output: number }>,
-  // Legacy fields (removed in cleanup commit; interim compat for old modules)
-  lastUsage: null as any,
-  routerPlan: null as "weekly" | "monthly" | null,
-  routerMode: null as "auto" | "economy" | "hard" | null,
-  modelUsage: {} as Record<string, number>,
 };

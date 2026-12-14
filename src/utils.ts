@@ -2,8 +2,6 @@
 // credential plumbing (`/login` prompt, registry/env resolution).
 // The API key is never read from auth.json directly and never logged.
 
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { Credential, ProviderAuthInteraction } from "@earendil-works/pi-ai/compat";
 import { ALL_PROVIDER_IDS, PROVIDER_ID, timeoutSignal } from "./config.js";
 
@@ -40,18 +38,6 @@ export function extractApiKey(credential: Credential | undefined): string | unde
   if (credential.type === "oauth") return credential.access;
   const loose = credential as unknown as { key?: string; access?: string };
   return loose.key ?? loose.access;
-}
-
-export function agentDir(): string {
-  return join(process.env.HOME ?? "", ".pi", "agent");
-}
-
-export function readJson(path: string): any {
-  try {
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    return undefined;
-  }
 }
 
 /**

@@ -12,8 +12,6 @@
 // Unknown pricing is reported as unknown (hasPricing=false), never
 // confused with a genuinely free $0 model.
 
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import type { RefreshModelsContext } from "@earendil-works/pi-ai/compat";
 import {
   anthropicMessagesApi,
@@ -27,18 +25,11 @@ import {
   PROVIDER_ID,
   PROVIDER_ID_MESSAGES,
   PROVIDER_ID_RESPONSES,
-  ALL_ROLES,
   altHostUrl,
   getGatewayBases,
   type GatewayBases,
 } from "./config.js";
-import {
-  agentDir,
-  readJson,
-  num,
-  extractApiKey,
-  timeoutSignal,
-} from "./utils.js";
+import { num, extractApiKey, timeoutSignal } from "./utils.js";
 import { extensionState } from "./state.js";
 
 export interface NormalizedPricing {
@@ -123,7 +114,7 @@ function asCapabilities(v: unknown): Record<string, boolean | null> {
   return out;
 }
 
-export function normalizeModel(raw: any, enr?: EnrichmentEntry, costOverride?: CostEntry): NormalizedModel {
+export function normalizeModel(raw: any, enr?: EnrichmentEntry): NormalizedModel {
   const id = String(raw?.id ?? raw?.alias ?? "").trim();
   const effortsRaw = raw?.reasoning_efforts ?? raw?.reasoningEfforts;
   const reasoningEfforts = Array.isArray(effortsRaw) && effortsRaw.length
@@ -132,11 +123,7 @@ export function normalizeModel(raw: any, enr?: EnrichmentEntry, costOverride?: C
   const caps: Record<string, boolean | null> = { ...(enr?.capabilities ?? {}), ...asCapabilities(raw?.capabilities) };
   const reasoningRaw = raw?.reasoning ?? raw?.supports_reasoning ?? raw?.supportsReasoning ?? caps.reasoning;
   const modalitiesRaw = raw?.input_modalities ?? raw?.inputModalities ?? raw?.input ?? enr?.inputModalities ?? [];
-  const pricing =
-    extractPricing([raw?.pricing, raw?.prices, ...(enr?.pricingSources ?? [])]) ??
-    (costOverride && Number.isFinite(costOverride.input) && Number.isFinite(costOverride.output)
-      ? { input: costOverride.input, output: costOverride.output, cacheRead: costOverride.cacheRead, cacheWrite: costOverride.cacheWrite }
-      : null);
+  const pricing = extractPricing([raw?.pricing, raw?.prices, ...(enr?.pricingSources ?? [])]);
   const fr = raw?.free_requests ?? raw?.freeRequests;
   return {
     id,
@@ -327,93 +314,3 @@ export async function fetchNativeModels(context: RefreshModelsContext, provider:
   return normalized.map((n) => toPiModel(n, provider, baseUrl));
 }
 
-// --- Legacy exports (interim compat; removed in cleanup commit) ---
-
-interface CostEntry { input: number; output: number; cacheRead: number; cacheWrite: number; contextWindow: number }
-interface CatalogModel { alias: string; contextWindow: number; input: number; output: number; cacheRead?: number; cacheWrite?: number }
-type LadderMap = Record<string, string[]>;
-
-const ALWAYS_THINKING_HINTS = [/kimi-?k3/i, /glm-?5\.3/i];
-export function isAlwaysThinking(alias: string, description?: unknown): boolean {
-  if (description && /always.+(think|reason)/i.test(String(description))) return true;
-  return ALWAYS_THINKING_HINTS.some((re) => re.test(alias));
-}
-
-export function getLastCatalog(): CatalogModel[] {
-  return lastNormalized.map((n) => ({
-    alias: n.id,
-    contextWindow: n.contextWindow,
-    input: n.pricing?.input ?? Number.NaN,
-    output: n.pricing?.output ?? Number.NaN,
-    cacheRead: n.pricing?.cacheRead,
-    cacheWrite: n.pricing?.cacheWrite,
-  }));
-}
-
-export function effectiveCosts(): Record<string, CostEntry> {
-  const out: Record<string, CostEntry> = {};
-  for (const n of lastNormalized) {
-    if (!n.pricing) continue;
-    out[n.id] = {
-      input: n.pricing.input,
-      output: n.pricing.output,
-      cacheRead: n.pricing.cacheRead ?? n.pricing.input,
-      cacheWrite: n.pricing.cacheWrite ?? n.pricing.input,
-      contextWindow: n.contextWindow,
-    };
-  }
-  return out;
-}
-
-export async function fetchModelsRaw(apiKey: string, signal?: AbortSignal): Promise<any[]> {
-  void signal;
-  const result = await fetchCatalog(apiKey);
-  return result.ok ? result.data : [];
-}
-
-export function mapModels(models: any[], costs: Record<string, CostEntry>, provider: string, baseUrl: string) {
-  return models
-    .map((raw) => normalizeModel(raw, undefined, costs[String(raw?.id ?? "")]))
-    .filter((n) => n.id)
-    .map((n) => toPiModel(n, provider, baseUrl));
-}
-
-export function deriveLadder(catalog: CatalogModel[]): LadderMap {
-  const priced = catalog.filter((m) => Number.isFinite(m.input) && Number.isFinite(m.output));
-  const byCost = [...priced].sort((a, b) => a.input + a.output - (b.input + b.output));
-  const ids = (list: CatalogModel[]) => list.slice(0, 4).map((m) => m.alias);
-  const algorithm: LadderMap = {
-    fast: ids(byCost.filter((m) => m.contextWindow <= 256000)),
-    coder: ids(byCost.filter((m) => m.contextWindow >= 256000)),
-    reasoner: ids([...byCost].sort((a, b) => b.contextWindow - a.contextWindow).filter((m) => m.contextWindow >= 1000000)),
-    "long-context": ids([...byCost].sort((a, b) => b.contextWindow - a.contextWindow)),
-    private: ids(byCost),
-    research: ids(byCost),
-  };
-  const cheapest = ids(byCost);
-  for (const role of Object.keys(algorithm)) {
-    if (!algorithm[role].length && cheapest.length) algorithm[role] = cheapest;
-  }
-  const cleanList = (value: unknown): string[] =>
-    Array.isArray(value) ? value.filter((v): v is string => typeof v === "string").map((v) => v.trim()).filter(Boolean) : [];
-  const envOverride: LadderMap = {};
-  for (const role of ALL_ROLES) {
-    const envKey = `TOKENS_${role.replaceAll("-", "_").toUpperCase()}`;
-    const list = String(process.env[envKey] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-    if (list.length) envOverride[role] = list;
-  }
-  const result: LadderMap = { ...algorithm, ...envOverride };
-  const agentLadder = join(agentDir(), "tokens-ladder.json");
-  if (existsSync(agentLadder)) {
-    const data = readJson(agentLadder);
-    const raw = data?.roles && typeof data.roles === "object" ? data.roles : data;
-    if (raw && typeof raw === "object") {
-      for (const role of ALL_ROLES) {
-        if (envOverride[role]?.length) continue;
-        const list = cleanList((raw as LadderMap)[role]);
-        if (list.length) result[role] = list;
-      }
-    }
-  }
-  return result;
-}

@@ -77,21 +77,3 @@ export function altHostUrl(url: string): string {
   if (url.startsWith("https://tokens.bd/")) return url.replace("https://tokens.bd/", "https://api.tokens.bd/");
   return url;
 }
-
-// --- Legacy constants (removed in the cleanup commit; interim compat) ---
-export const BASE_URL = DEFAULT_OPENAI_BASE_URL;
-export const MESSAGES_BASE_URL = DEFAULT_ANTHROPIC_BASE_URL;
-export const MODELS_URL = `${DEFAULT_OPENAI_BASE_URL}/models`;
-export const USAGE_URL = `${DEFAULT_OPENAI_BASE_URL}/tokens/usage`;
-export const COUNT_TOKENS_URL = `${DEFAULT_ANTHROPIC_BASE_URL}/v1/messages/count_tokens`;
-
-export const ALL_ROLES = ["fast", "coder", "reasoner", "long-context", "private", "research"] as const;
-export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
-export const ROLE_THINKING_LEVELS: Record<string, readonly ThinkingLevel[]> = {
-  fast: ["low", "medium"],
-  coder: ["low", "medium", "high", "xhigh"],
-  reasoner: ["high", "xhigh", "max"],
-  "long-context": ["medium", "high", "xhigh"],
-  private: ["low", "medium"],
-  research: ["medium", "high", "max"],
-};
