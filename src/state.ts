@@ -1,20 +1,43 @@
-// Shared extension state. Pi runs one extension instance per process, so a
-// single mutable holder is safe. It is NOT persisted: Pi owns session
-// history (usage history entries are appended via appendEntry and reloaded
-// through session_start); these fields are request-scoped.
+// Shared extension state (single Pi instance per process; not persisted).
 //
-//   lastRequestId         — x-tokens-request-id header of the last response
-//                           (support/trace reference for ladder errors)
-//   lastRetryAfterSeconds — parsed Retry-After header, surfaced in error
-//                           hints when the ladder exhausts
-//   lastUsage             — latest /v1/tokens/usage poll result (footer-ish)
-//   routerPlan / Mode     — virtual-router selection; also overridable via
-//                           TOKENS_ROUTER_PLAN / TOKENS_ROUTER_MODE env
-//   modelUsage            — per-model call tally this session (see
-//                           /tokens history --by-model)
+// lastRequestId     — x-tokens-request-id of the last tokens.bd response
+// lastHeaderSnapshot— window/credits/wallet headers of the last response,
+//                     rendered in the footer status segment
+// diagnostics       — last catalog fetch outcome (for /tokens status)
+// modelPricing      — id -> USD/1M prices from the last catalog fetch
+
+export interface HeaderSnapshot {
+  at: string;
+  windowType?: string;
+  windowUnit?: string;
+  windowLimit?: number;
+  windowRemaining?: number;
+  windowReset?: string;
+  creditsRemaining?: number;
+  walletRemaining?: number;
+  paidBy?: string;
+  freeRemaining?: number;
+  freeLimit?: number;
+  deprecation?: string;
+  successor?: string;
+}
+
+export interface CatalogDiagnostic {
+  at: string;
+  host: string;
+  count: number;
+  pricedCount: number;
+  source: "live" | "stored" | "empty";
+  enrichmentUsed: boolean;
+}
+
 export const extensionState = {
   lastRequestId: null as string | null,
   lastRetryAfterSeconds: null as number | null,
+  lastHeaderSnapshot: null as HeaderSnapshot | null,
+  diagnostics: null as CatalogDiagnostic | null,
+  modelPricing: {} as Record<string, { input: number; output: number }>,
+  // Legacy fields (removed in cleanup commit; interim compat for old modules)
   lastUsage: null as any,
   routerPlan: null as "weekly" | "monthly" | null,
   routerMode: null as "auto" | "economy" | "hard" | null,

@@ -1,36 +1,13 @@
-// Shared primitives for the extension.
-//
-//   timeoutSignal()  — AbortSignal.timeout with a safe fallback; every
-//                      tokens.bd network call goes through this (or a Pi-
-//                      provided signal) so a hung gateway never hangs a UI.
-//   agentDir()       — ~/.pi/agent (Pi's home). Used for tokens-ladder.json.
-//                      Auth lives in auth.json which we NEVER read directly;
-//                      resolveApiKey goes through Pi's registry instead, so
-//                      we can never authenticate as a different key than Pi.
-//   readJson()       — tolerant JSON reader (missing/corrupt -> undefined)
-//   extractApiKey / resolveApiKey / promptForApiKey — credential plumbing
-//
-// The tokens.bd API key never lands in env/files/logs we control beyond
-// Pi's own credential store; TOKENS_API_KEY is env-only by design.
+// Shared primitives: timeouts, tolerant JSON/number helpers, and the
+// credential plumbing (`/login` prompt, registry/env resolution).
+// The API key is never read from auth.json directly and never logged.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type {
-  Credential,
-  ProviderAuthInteraction,
-} from "@earendil-works/pi-ai/compat";
+import type { Credential, ProviderAuthInteraction } from "@earendil-works/pi-ai/compat";
+import { ALL_PROVIDER_IDS, PROVIDER_ID, timeoutSignal } from "./config.js";
 
-// AbortSignal with timeout where supported; undefined otherwise.
-export function timeoutSignal(ms: number): AbortSignal | undefined {
-  try {
-    const t = (AbortSignal as any).timeout;
-    return typeof t === "function" ? t.call(AbortSignal, ms) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-const PROVIDER_ID = "tokens.bd";
+export { timeoutSignal };
 
 export function num(value: unknown, fallback: number): number {
   const parsed = typeof value === "number" ? value : Number(value);
@@ -40,7 +17,7 @@ export function num(value: unknown, fallback: number): number {
 export function validateApiKey(raw: string): string {
   const key = raw.trim();
   if (!key) throw new Error("API key is required.");
-  if (!key.startsWith("tok_live_")) {
+  if (!/^tok_live_[A-Za-z0-9_-]+$/.test(key)) {
     throw new Error("Invalid key format. Keys start with tok_live_. Copy one from tokens.bd/dashboard/keys.");
   }
   return key;
@@ -61,15 +38,10 @@ export function extractApiKey(credential: Credential | undefined): string | unde
   if (!credential) return undefined;
   if (credential.type === "api_key") return credential.key;
   if (credential.type === "oauth") return credential.access;
-  // Defensive: tolerate a bare stored shape if older Pi writes it.
   const loose = credential as unknown as { key?: string; access?: string };
   return loose.key ?? loose.access;
 }
 
-// Pi owns chat auth (runtime --api-key > stored > models.json > env
-// TOKENS_API_KEY) and API-key resolution for the usage poller. Direct
-// auth.json reads were removed: they could return a different key than
-// the one Pi is actually using.
 export function agentDir(): string {
   return join(process.env.HOME ?? "", ".pi", "agent");
 }
@@ -82,24 +54,29 @@ export function readJson(path: string): any {
   }
 }
 
+/**
+ * Resolve the tokens.bd key for API commands (usage, count): Pi registry
+ * (any of the three provider variants — a key logged into one serves all),
+ * then TOKENS_API_KEY env. Never touches auth.json on disk.
+ */
 export async function resolveApiKey(ctx?: any): Promise<string | undefined> {
   const registry = ctx?.modelRegistry;
   if (registry?.getApiKeyForProvider) {
-    try {
-      const key = await registry.getApiKeyForProvider(PROVIDER_ID);
-      if (key) return key;
-    } catch {
-      // fall through
+    for (const pid of ALL_PROVIDER_IDS) {
+      try {
+        const key = await registry.getApiKeyForProvider(pid);
+        if (key) return key;
+      } catch { /* try next */ }
     }
   }
   if (registry?.getProviderAuth) {
-    try {
-      const result = await registry.getProviderAuth(PROVIDER_ID);
-      if (result?.auth?.apiKey) return result.auth.apiKey;
-    } catch {
-      // fall through
+    for (const pid of ALL_PROVIDER_IDS) {
+      try {
+        const result = await registry.getProviderAuth(pid);
+        if (result?.auth?.apiKey) return result.auth.apiKey;
+      } catch { /* try next */ }
     }
   }
-  // No registry: Pi's env path is the only remaining source.
+  void PROVIDER_ID;
   return process.env.TOKENS_API_KEY || undefined;
 }
