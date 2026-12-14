@@ -1,5 +1,45 @@
 # Changelog
 
+## [1.0.0] - 2026-12-15
+
+Adapter rewrite: the extension is now a thin, officially-shaped Pi
+provider for tokens.bd (modelled on Pi's built-in OpenRouter provider).
+The gateway is the system of record for models, prices, windows, and
+billing; the extension only fetches, maps, and displays.
+
+### Added
+
+- Gateway discovery via `GET https://tokens.bd/api/gateway/config`
+  (canonical `api.tokens.bd` bases), with documented-constant fallback
+  and one alternate-host retry on network failure.
+- Live catalog from the documented key-filtered `GET /v1/models`:
+  per-model context window, max output, USD pricing incl. cache
+  read/write buckets, reasoning efforts → thinking-level map, image
+  input from modalities/capabilities, free-request and retirement
+  labels/rank. The public website feed only fills pricing gaps.
+- Footer status segment showing tightest-window remainder, plan
+  credits, and wallet balance from tokens.bd's per-response headers
+  while a tokens.bd model is active; clears on switching away.
+- `/tokens status` renders the full usage payload (windows, credits,
+  wallet + BDT at published FX, owed, billing mode, account status,
+  bonus, key cap/allowlist, catalog coverage, last request id).
+- Unit tests for catalog mapping/rendering; `verify.sh` gains a
+  no-hardcoded-model-IDs invariant over `src/`.
+
+### Removed (breaking)
+
+- Virtual models (`auto`/`fast`/`coder`/`reasoner`/`long-context`/
+  `private`/`research`/`virtual-router`) and the plan-aware router and
+  role ladders — pick a real model in `/model`. `tokens-ladder.json`
+  and `TOKENS_FAST`/`TOKENS_CODER`/…/`TOKENS_ROUTER_*` env vars are
+  ignored.
+- `/tokens` subcommands `forecast`, `history`, `compare`, `cost`,
+  `models`, `health`, `suggest`, `suggest-all`, `rank`, `explain`,
+  `errors`, `router`, and the deprecated `/tokens-*` shims.
+- 60 s usage poller, usage alerts, session history entries, per-model
+  usage tally, and the custom error classifier (gateway error codes
+  now pass through to Pi's native handling).
+
 ## [0.6.0] - 2026-11-11
 
 ### Fixed

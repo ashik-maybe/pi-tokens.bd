@@ -1,181 +1,115 @@
 # pi-tokens.bd
 
-One Pi extension that wires [tokens.bd](https://tokens.bd) in as a native provider.
-Live catalog pricing, role ladders, an opt-in plan-aware router, usage alerts.
-
-## Requirements
-
-- Pi 1.x with peer deps `@earendil-works/pi-coding-agent` and `@earendil-works/pi-ai`.
-- A [tokens.bd](https://tokens.bd) account and a `tok_live_...` key (<https://tokens.bd/dashboard/keys>).
-- Network access. Catalog and usage are fetched at runtime; offline behavior is degraded but non-crashing.
+Pi provider extension for [tokens.bd](https://tokens.bd) — one API key for
+coding models behind OpenAI- and Anthropic-compatible endpoints. Modelled
+on Pi's built-in OpenRouter provider: authenticate, and Pi lists exactly
+the models your key can call, with live prices and limits. No hardcoded
+model IDs — models being added, removed, repriced, or retired upstream
+need no extension release.
 
 ## Install
 
     pi install git:github.com/ashik-maybe/pi-tokens.bd
 
-(Updating later: `pi update git:github.com/ashik-maybe/pi-tokens.bd`.)
-
-First run:
-
-    pi
-    /login tokens.bd          # paste tok_live_... — stored by Pi, never commit it
-    /model tokens.bd/z-ai/glm-5.3-flash
-    /tokens status            # plan, windows, wallet
-
-To make a model the default, add `"defaultModel": "tokens.bd/<model-id>"` to `~/.pi/agent/settings.json`.
-
 Try without installing:
 
     pi -e git:github.com/ashik-maybe/pi-tokens.bd
 
-## Uninstall
+## Authenticate
 
-1. `pi remove git:github.com/ashik-maybe/pi-tokens.bd`
-2. `/logout` inside Pi (or delete the `tokens.bd` entry from `~/.pi/agent/auth.json`)
-3. Remove `TOKENS_API_KEY` from your shell profile, if you set one
+    /login tokens.bd        # paste a tok_live_... key from tokens.bd/dashboard/keys
 
-Upgrading from ≤0.5.0: the bundled skill, prompts and `costs.json` were dropped in 0.6.0 — you get the extension only. Pricing comes from the live catalog; offline commands report `No costs loaded`.
+or set the environment variable (CI/headless):
 
-## Usage
+    export TOKENS_API_KEY="tok_live_..."
 
-### Authentication
+Pi resolutions order: stored credential (`/login`) → `TOKENS_API_KEY`.
+All three provider variants below share the same key.
 
-Two ways in, either works:
+## Models
 
-- Interactive: `/login tokens.bd` — Pi stores the key in `~/.pi/agent/auth.json`.
-- Headless / CI: `export TOKENS_API_KEY="tok_live_..."` before launching pi.
+With a key, Pi lists only the models that key may use, fetched live from
+the documented `GET /v1/models` (context window, max output, USD pricing
+incl. cache buckets, reasoning efforts, input modalities/capabilities,
+free-request allowances, retirement dates — all as fields on that
+response). The list refreshes on Pi's normal cycle (startup, opening
+`/model`, after `/login`, `pi update --models`); the last list is kept
+for offline use. If the live payload ever lacks pricing, tokens.bd's
+public website feed fills price gaps only — never eligibility.
 
-The extension asks Pi for the stored key first, then falls back to `TOKENS_API_KEY`. Keys must start with `tok_live_`; anything else is rejected at `/login`.
+Pick any model:
 
-### Picking a model
+    /model tokens.bd/<model-id>
 
-    /model tokens.bd/z-ai/glm-5.3-flash
+## Endpoints
 
-Three provider variants share one key. Pick by wire protocol:
+Base URLs are discovered from tokens.bd's public gateway config
+(`https://tokens.bd/api/gateway/config`), falling back to
+`https://api.tokens.bd/v1` (OpenAI) and `https://api.tokens.bd`
+(Anthropic). Three thin providers expose the same catalog:
 
-| Provider | Endpoint | Use when |
+| Provider | Wire protocol | Endpoint |
 | --- | --- | --- |
-| `tokens.bd` | `https://tokens.bd/v1/chat/completions` | default |
-| `tokens.bd-responses` | `https://tokens.bd/v1/responses` | you need the Responses API |
-| `tokens.bd-messages` | `https://tokens.bd/v1/messages` | you need Anthropic Messages |
+| `tokens.bd` | OpenAI Chat Completions | `POST /v1/chat/completions` (default) |
+| `tokens.bd-responses` | OpenAI Responses | `POST /v1/responses` |
+| `tokens.bd-messages` | Anthropic Messages | `POST /v1/messages` |
 
-Provider variants share the same physical model ids: `tokens.bd-responses/openai/gpt-6-luna`, `tokens.bd-messages/claude-haiku-5-5`, etc. On endpoints a model cannot serve, the gateway returns `endpoint_not_supported_for_model` / `anthropic_protocol_disabled`.
+Streaming, tool calling, retries, and compaction are Pi's built-in
+implementations. Which models serve which endpoint depends on their
+upstream provider (see tokens.bd docs); unsupported combinations return
+`endpoint_not_supported_for_model`.
 
-Streaming, tool calling and prompt caching are delegated to Pi; the extension does not duplicate them.
+## Tracking remaining allowance & cost
 
-### Role ladders
+Viewing usage is free — listing models, checking usage, and counting
+tokens are not billed or metered.
 
-Price-ordered ladders. `/model tokens.bd/<role>` picks the cheapest viable model for the role and steps down on quota (`429`) and 5xx errors; auth, billing and input errors fail fast.
+- **Pi footer / `/session`** — session tokens and estimated cost,
+  computed locally from token usage × catalog pricing.
+- **Footer segment** — while a tokens.bd model is active, the tightest
+  plan window, credits, and wallet remaining from tokens.bd's per-response
+  headers (`x-tokens-window-*`, `x-tokens-credits-remaining`,
+  `x-tokens-wallet-remaining`). The gateway's figures are the truth; a
+  plan-paid request's settled charge can differ from Pi's list-price
+  estimate (deals, free allowances).
+- **`/tokens status`** — plan, windows (reset times), credits, wallet
+  (USD + BDT at the published FX rate), amount owed, what pays
+  (plan/auto/wallet), account status, bonus, key cap/allowlist, plus the
+  last request id for support tickets.
+- **`/tokens count [--model <id>] <text>`** — input-token count via the
+  documented count-tokens endpoint (never billed), labelled
+  provider-exact or gateway-estimated per its response header.
 
-| Model | Behavior |
-| --- | --- |
-| `tokens.bd/auto` | alias of `fast` |
-| `tokens.bd/fast` `coder` `reasoner` `long-context` `private` `research` | cheapest viable pick per role, key allowlist applied |
-
-### Virtual router
-
-An opt-in, plan-aware assistant. Select `tokens.bd/virtual-router` from `/model`. It picks one allowlisted model per task from the current plan (default: weekly, auto) and sticks to it on continuations. No plan switching, no premium fallback. Rule-based and $0 — no LLM classifier runs.
-
-    /tokens router status
-    /tokens router plan weekly     # or monthly
-    /tokens router mode auto       # economy|hard
-
-Positional hints at the start of a message:
-
-| Hint | Result |
-| --- | --- |
-| `[cheap]` / `[economy]` | smallest affordable model |
-| `[balanced]` | default balanced route |
-| `[hard]` | strongest allowlisted model (monthly: GLM-5.3; weekly has no hard tier — routes to the balanced coding worker) |
-| `[review]` | reviewer-tier (monthly only) |
-
-### `/tokens` commands
-
-Usage & billing:
-
-| Command | Does |
-| --- | --- |
-| `/tokens status` | Plan, remaining windows, wallet USD, key limits |
-| `/tokens forecast [--block=N]` | Projected monthly spend; optional soft cap hint |
-| `/tokens history [--graph] [--by-model]` | 7-day sparkline and per-model usage (session only) |
-
-Catalog & pricing:
-
-| Command | Does |
-| --- | --- |
-| `/tokens models [--cheap] [--limit N] [--count]` | Everything your key can call, price-sorted by default |
-| `/tokens compare [--compare-with <text>]` | Side-by-side prices, or top-10 cheapest cost for an input size |
-| `/tokens health` | Live catalog check; reports counts and price/context |
-| `/tokens cost <text>` | Token estimate + total cost for the prompt |
-| `/tokens count [--model <id>] <text>` | Exact input-token count via count-tokens; never billed |
-
-Recommendations (rule-based, no model calls):
-
-| Command | Does |
-| --- | --- |
-| `/tokens suggest` | Cheapest affordable default |
-| `/tokens suggest-all <text>` | Expanded-pool rule-based pick |
-| `/tokens rank <text>` | Top-10 list with `[cheap]` / `[premium]` tags |
-| `/tokens explain <text>` | Prints the model the router picks (same rules as routing) |
-
-Control & diagnostics:
-
-| Command | Does |
-| --- | --- |
-| `/tokens router status\|plan\|mode` | virtual-router toggles |
-| `/tokens errors` | Enumerated error codes + quick fixes |
-
-Deprecated shims `/tokens-status`, `/tokens-compare`, etc. still work — they warn once per session and forward to this command surface.
-
-### Usage alerts
-
-The footer shows the current window. The extension additionally polls usage every 60 s and warns at 75 / 90 / 100% of a window. Alerts may lag a burst by up to a minute; nothing is persisted until the numbers change.
-
-## Configuration
-
-Ladder roles are derived from the live catalog on every launch (cheapest viable picks). Two overrides, in order of precedence — algorithm → file → env:
-
-1. File: `~/.pi/agent/tokens-ladder.json`
-
-   { "roles": { "fast": ["z-ai/glm-5.3-flash", "deepseek/deepseek-v4.1-flash"] } }
-
-   (`roles` wrapper optional — a bare `{ "fast": [...] }` works too.)
-
-2. Env (wins over the file): `TOKENS_FAST`, `TOKENS_CODER`, `TOKENS_REASONER`, `TOKENS_LONG_CONTEXT`, `TOKENS_PRIVATE`, `TOKENS_RESEARCH` — comma-separated ids.
-
-   TOKENS_FAST="z-ai/glm-5.3-flash,qwen/qwen-3.8-27b" pi
-
-Env-listed ids are used as-is; the catalog is not consulted for them.
-
-| Variable | Used for |
-| --- | --- |
-| `TOKENS_API_KEY` | API key when Pi has no stored `tokens.bd` credential |
-| `TOKENS_ROUTER_PLAN` | `weekly` (default) or `monthly` for virtual-router |
-| `TOKENS_ROUTER_MODE` | `auto` (default), `economy`, `hard` for virtual-router |
-| `TOKENS_FAST` … `TOKENS_RESEARCH` | Ladder overrides (comma-separated ids) |
+History lives at tokens.bd (dashboard usage page, 30-day CSV export,
+email alerts at 50/75/90/100% of a window — enable them under
+Notifications). Recommended: create the key with a monthly spend cap;
+the gateway enforces it server-side.
 
 ## Known limits
 
-- The live catalog (`https://tokens.bd/api/models`, not part of the documented API surface) is the sole source of pricing. If it fails or your key’s model list is empty, price-aware commands print `No costs loaded`/empty results and ladder picks may be empty. `GET /v1/models` lists callable ids without prices as a fallback.
-- Recommendations are rule-based; they do not call models and are not latency or quality guarantees.
-- All catalog models register as text-only — vision models are not usable through this provider. Reasoning flags are inferred from id patterns (`glm-5.3*`, `kimi-k3*`); other reasoning-capable models show up as non-reasoning.
-- All models register into all three wire protocols; endpoints a model can’t serve return `endpoint_not_supported_for_model` / `anthropic_protocol_disabled`.
-- `virtual-router` never switches plans; `[hard]` on weekly routes to the balanced tier.
-- Usage windows are polled every 60 s; alerts can lag a burst by up to a minute.
-- Tokens.bd does not expose BDT balances/exchange rates; `/tokens status` prints USD only.
+- Pi chat models declare `text`/`image` input only; models that also
+  accept PDF/audio/video gateway-side can't declare those here (use a
+  `models.json` override if you need to experiment).
+- `capabilities.tools` is informational in Pi — the gateway enforces it
+  (`capability_not_supported`, nothing charged).
+- If pricing is missing from both feeds, Pi shows $0 for that model
+  while the gateway still bills per its catalog; `/tokens status`
+  reports priced-model coverage.
+
+## Upgrading from 0.6.x
+
+1.0.0 is a breaking release: the role ladders, virtual router, usage
+poller/alerts, and most `/tokens` subcommands were removed in favour of
+this thin adapter. `defaultModel: "tokens.bd/fast"` (and similar virtual
+names) no longer resolve — pick a real model ID in `/model` instead.
+`~/.pi/agent/tokens-ladder.json` and `TOKENS_FAST`/`TOKENS_CODER`/…
+env vars are now ignored. Real model configs are unaffected.
 
 ## Development
 
-Code is commented as the dev documentation — see the module headers and inline notes in `src/`. Source layout: `src/index.ts` (wiring), `src/catalog.ts` (catalog, costs, ladder), `src/router.ts` (virtual + role router), `src/dynamic-suggest.ts` (suggestion scoring), `src/usage.ts` (usage polling, alerts), `src/commands.ts` (`/tokens` handler), `src/errors.ts`, `src/state.ts`, `src/utils.ts`, `src/config.ts`.
+    ./scripts/verify.sh   # tsc + unit tests + offline --list-models smoke
 
-Verify before committing:
-
-    ./scripts/verify.sh
-
-(`tsc --noEmit` + offline `--list-models` load smoke test.)
-
-## License & docs
+## License
 
 MIT — see [`LICENSE`](LICENSE). Changelog: [`CHANGELOG.md`](CHANGELOG.md).
-
-- Tokens.bd: <https://tokens.bd> · docs: <https://tokens.bd/docs>
+Tokens.bd docs: <https://tokens.bd/docs>
