@@ -5,9 +5,9 @@
 // implementations. No routing, ladders, or opinionated model picks —
 // the user selects a real model in /model.
 //
-// Remaining-allowance display is passive: tokens.bd sends window /
-// credits / wallet headers on every admitted response, which we render
-// as one footer status segment. No polling.
+// Remaining-allowance data is captured passively from tokens.bd's
+// per-response headers and shown on demand by /tokens status.
+// No polling, no persistent footer segment.
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createProvider } from "@earendil-works/pi-ai/compat";
@@ -20,7 +20,6 @@ import { promptForApiKey } from "./utils.js";
 import { providerApiAndBaseUrl, fetchNativeModels } from "./catalog.js";
 import { extensionState, type HeaderSnapshot } from "./state.js";
 import { registerTokensCommands } from "./commands.js";
-import { humanTimeLeft } from "./usage.js";
 
 function headerVal(headers: any, name: string): string | undefined {
   if (!headers) return undefined;
@@ -46,48 +45,6 @@ function successorFromLink(link: string | undefined): string | undefined {
   if (!link) return undefined;
   const m = link.match(/<\/models\/([^>;]+)>\s*;\s*rel="successor-version"/);
   return m ? decodeURIComponent(m[1]) : undefined;
-}
-
-const WINDOW_LABELS: Record<string, string> = {
-  session_5h: "5h",
-  weekly: "week",
-  monthly: "month",
-  period: "period",
-};
-
-export function formatHeaderStatus(s: HeaderSnapshot): string | undefined {
-  const parts: string[] = [];
-  if (s.paidBy === "free" && s.freeRemaining !== undefined) {
-    parts.push(`free · ${s.freeRemaining} left`);
-    return parts.join(" · ");
-  }
-  let hasWindow = false;
-  if (s.windowType && s.windowLimit && s.windowLimit > 0 && s.windowRemaining !== undefined) {
-    hasWindow = true;
-    const pct = Math.min(100, Math.max(0, Math.round(100 * (1 - s.windowRemaining / s.windowLimit))));
-    const label = WINDOW_LABELS[s.windowType] ?? s.windowType.replaceAll("_", " ");
-    const reset = s.windowReset ? ` · resets in ${humanTimeLeft(s.windowReset)}` : "";
-    if (pct >= 100 || s.windowRemaining === 0) {
-      parts.push(`${label} exhausted${reset}`);
-    } else {
-      const left = s.windowUnit === "usd"
-        ? `$${s.windowRemaining.toFixed(2)} left`
-        : s.windowUnit
-          ? `${s.windowRemaining} ${s.windowUnit === "requests" ? "req" : s.windowUnit} left`
-          : `${s.windowRemaining} left`;
-      parts.push(`${label} ${pct}% · ${left}${pct >= 75 && s.windowReset ? reset : ""}`);
-    }
-  } else if (s.creditsRemaining !== undefined) {
-    parts.push(`credits $${s.creditsRemaining.toFixed(2)} left`);
-  }
-  // Wallet only when relevant: it paid, nothing else to show, or it's low.
-  if (s.walletRemaining !== undefined) {
-    const low = s.walletRemaining < 5;
-    if (s.paidBy === "wallet" || (!hasWindow && s.creditsRemaining === undefined) || low) {
-      parts.push(`wallet $${s.walletRemaining.toFixed(2)}${low ? " ⚠ low" : ""}`);
-    }
-  }
-  return parts.length ? parts.join(" · ") : undefined;
 }
 
 export default function (pi: ExtensionAPI) {
@@ -136,13 +93,9 @@ export default function (pi: ExtensionAPI) {
   pi.registerProvider(makeProvider(PROVIDER_ID_RESPONSES, "Tokens.bd (Responses)"));
   pi.registerProvider(makeProvider(PROVIDER_ID_MESSAGES, "Tokens.bd (Messages)"));
 
-  const setStatus = (ctx: any, text: string | undefined) => {
-    try { ctx?.ui?.setStatus?.("tokens.bd", text); } catch { /* non-TUI */ }
-  };
-
-  // Capture request-id + allowance headers; render the footer segment.
+  // Capture request-id + allowance headers for /tokens status.
   // The cast is required because Pi's hook types don't include this event.
-  pi.on("after_provider_response" as any, async (event: any, ctx: any) => {
+  pi.on("after_provider_response" as any, async (event: any, _ctx: any) => {
     try {
       const headers = event?.headers;
       const id = headerVal(headers, "x-tokens-request-id") ?? headerVal(headers, "x-request-id");
@@ -182,7 +135,6 @@ export default function (pi: ExtensionAPI) {
         snapshot.resolvedModel !== undefined || snapshot.rateLimitRemaining !== undefined
       ) {
         extensionState.lastHeaderSnapshot = snapshot;
-        setStatus(ctx, formatHeaderStatus(snapshot));
       }
     } catch { /* swallow: display-only hook */ }
   });
@@ -200,18 +152,6 @@ export default function (pi: ExtensionAPI) {
         extensionState.lastError = { code: m ? m[1] : (msg?.stopReason ?? "error"), at: new Date().toISOString() };
       } else if (msg?.stopReason === "stop" || msg?.stopReason === "length") {
         extensionState.lastError = null;
-      }
-    } catch { /* swallow */ }
-  });
-
-  // Footer segment belongs to tokens.bd models only.
-  pi.on("model_select" as any, async (event: any, ctx: any) => {
-    try {
-      const provider = String(event?.model?.provider ?? ctx?.model?.provider ?? "");
-      if (provider.startsWith("tokens.bd")) {
-        if (extensionState.lastHeaderSnapshot) setStatus(ctx, formatHeaderStatus(extensionState.lastHeaderSnapshot));
-      } else if (provider) {
-        setStatus(ctx, undefined);
       }
     } catch { /* swallow */ }
   });

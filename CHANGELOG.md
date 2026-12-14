@@ -13,12 +13,14 @@
 
 ### Changed
 
-- Footer/status polish: human window labels (`5h`/`week`/`month`) in the
-  footer segment, reset countdowns when a window is nearly exhausted,
-  wallet shown only when relevant (paid-by-wallet or low), window
-  progress bars and warnings-first ordering in `/tokens status`,
-  allowed-models truncation, and an honest last-known fallback that no
-  longer fabricates a plan line when the usage fetch fails.
+- `/tokens status` polish: window progress bars, warnings-first
+  ordering, human reset times, allowed-models truncation, and an
+  honest last-known fallback that no longer fabricates a plan line
+  when the usage fetch fails.
+- Removed the persistent footer status segment: allowance info is
+  on-demand via `/tokens status` only (Pi's native footer still shows
+  session tokens/cost/context). Per-response headers are still
+  captured silently for the status report.
 
 ## [1.0.0] - 2026-12-15
 
@@ -37,9 +39,6 @@ billing; the extension only fetches, maps, and displays.
   read/write buckets, reasoning efforts → thinking-level map, image
   input from modalities/capabilities, free-request and retirement
   labels/rank. The public website feed only fills pricing gaps.
-- Footer status segment showing tightest-window remainder, plan
-  credits, and wallet balance from tokens.bd's per-response headers
-  while a tokens.bd model is active; clears on switching away.
 - `/tokens status` renders the full usage payload (windows, credits,
   wallet + BDT at published FX, owed, billing mode, account status,
   bonus, key cap/allowlist, catalog coverage, last request id).

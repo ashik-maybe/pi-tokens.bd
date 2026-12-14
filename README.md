@@ -66,13 +66,12 @@ tokens are not billed or metered.
 
 - **Pi footer / `/session`** — session tokens and estimated cost,
   computed locally from token usage × catalog pricing.
-- **Footer segment** — while a tokens.bd model is active, the tightest
-  plan window, credits, and wallet remaining from tokens.bd's per-response
-  headers (`x-tokens-window-*`, `x-tokens-credits-remaining`,
-  `x-tokens-wallet-remaining`). The gateway's figures are the truth; a
-  plan-paid request's settled charge can differ from Pi's list-price
-  estimate (deals, free allowances).
-- **`/tokens status`** — plan, windows (reset times), credits, wallet
+- **`/tokens status`** (on demand; no persistent footer segment) —
+  merges the usage snapshot with tokens.bd's per-response headers
+  captured during the session (window/credits/wallet remaining, who
+  paid, which model actually served). The gateway's figures are the
+  truth; a plan-paid request's settled charge can differ from Pi's
+  list-price estimate (deals, free allowances). Plan, windows (reset times), credits, wallet
   (USD + BDT at the published FX rate), amount owed, what pays
   (plan/auto/wallet), account status, bonus, key cap/allowlist, the
   active model's prices (USD + BDT), capabilities, free allowance and

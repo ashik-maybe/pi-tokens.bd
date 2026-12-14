@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { normalizeModel, parseEnrichment, toPiModel } from "../dist-test/catalog.js";
-import { formatHeaderStatus } from "../dist-test/index.js";
 import { formatUsage } from "../dist-test/usage.js";
 import { validateApiKey } from "../dist-test/utils.js";
 
@@ -80,39 +79,6 @@ test("free vs unknown pricing stay distinct; retire metadata labels + ranks", ()
 test("capabilities.image alone enables image input", () => {
   const m = toPiModel(normalizeModel({ id: "x/vision-1", capabilities: { image: true } }), "tokens.bd", "https://api.tokens.bd/v1");
   assert.deepEqual(m.input, ["text", "image"]);
-});
-
-test("footer header status formatting", () => {
-  // Normal plan-covered turn: human label, no prefix, wallet noise hidden.
-  assert.equal(
-    formatHeaderStatus({ at: "", windowType: "weekly", windowUnit: "usd", windowLimit: 41, windowRemaining: 15.6, walletRemaining: 12.5 }),
-    "week 62% · $15.60 left",
-  );
-  // Wallet-paid turn shows wallet; low wallet is flagged.
-  assert.equal(
-    formatHeaderStatus({ at: "", paidBy: "wallet", walletRemaining: 12.5 }),
-    "wallet $12.50",
-  );
-  assert.equal(
-    formatHeaderStatus({ at: "", paidBy: "wallet", walletRemaining: 3.2 }),
-    "wallet $3.20 ⚠ low",
-  );
-  assert.equal(
-    formatHeaderStatus({ at: "", paidBy: "free", freeRemaining: 37 }),
-    "free · 37 left",
-  );
-  // Exhausted window surfaces the reset countdown.
-  const reset = new Date(Date.now() + 3 * 3600_000).toISOString();
-  assert.match(
-    formatHeaderStatus({ at: "", windowType: "weekly", windowUnit: "usd", windowLimit: 41, windowRemaining: 0, windowReset: reset }),
-    /^week exhausted · resets in 3h$/,
-  );
-  // Requests-unit windows carry their unit.
-  assert.equal(
-    formatHeaderStatus({ at: "", windowType: "session_5h", windowUnit: "requests", windowLimit: 1000, windowRemaining: 250 }),
-    "5h 75% · 250 req left",
-  );
-  assert.equal(formatHeaderStatus({ at: "" }), undefined);
 });
 
 test("usage rendering covers credits/owed/billing/bonus/fx/key", () => {
