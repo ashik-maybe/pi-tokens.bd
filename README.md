@@ -128,14 +128,6 @@ door — switch provider variant in `/model` and carry on.
 - **Tool support** is the gateway's call, not this extension's. Models
   that can't use tools are labeled as such in `/tokens status`.
 
-## ⬆️ Coming from 1.0?
-
-Version 1.0.0 simplified everything: the old automatic model-picking
-("ladders", virtual names like `tokens.bd/fast`) is gone — pick a real
-model in `/model` instead. Old settings (`~/.pi/agent/tokens-ladder.json`,
-`TOKENS_FAST`, …) are simply ignored; your key and model choices are
-untouched. Details in [`CHANGELOG.md`](CHANGELOG.md).
-
 ## 🛠️ For hackers
 
 ```sh

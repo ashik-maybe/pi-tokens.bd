@@ -2,7 +2,7 @@
 // built-in OpenRouter provider. It registers the three documented wire
 // protocols over one live, key-filtered catalog and delegates streaming,
 // tool calling, retries, and compaction to Pi's built-in API
-// implementations. No routing, ladders, or opinionated model picks —
+// implementations. No routing or opinionated model picks —
 // the user selects a real model in /model.
 //
 // Remaining-allowance data is captured passively from tokens.bd's
