@@ -1,147 +1,142 @@
-# pi-tokens.bd
+<div align="center">
 
-A [Pi](https://pi.dev) extension that registers
-[tokens.bd](https://tokens.bd) as a native provider: one API key,
-every model your key can use — with real prices, limits, and your
-remaining balance built in.
+# ⚡ pi-tokens.bd
 
-## Table of Contents
+**One key. Every model your plan unlocks. Zero upkeep.**
 
-- [Features](#features)
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [Configuration](#configuration)
-  - [Authentication](#authentication)
-- [Usage](#usage)
-  - [Commands](#commands)
-  - [Provider variants](#provider-variants)
-- [Known limitations](#known-limitations)
-- [Upgrading](#upgrading)
-- [Development](#development)
-- [Resources](#resources)
-- [License](#license)
+[![verify](https://github.com/ashik-maybe/pi-tokens.bd/actions/workflows/verify.yml/badge.svg)](https://github.com/ashik-maybe/pi-tokens.bd/actions/workflows/verify.yml)
+[![release](https://img.shields.io/github/v/tag/ashik-maybe/pi-tokens.bd?label=release)](https://github.com/ashik-maybe/pi-tokens.bd/releases)
+[![license](https://img.shields.io/github/license/ashik-maybe/pi-tokens.bd)](LICENSE)
 
-## Features
+A tiny [Pi](https://pi.dev) extension that makes [**tokens.bd**](https://tokens.bd)
+feel native: your key, your models, your real prices — straight in the
+`/model` picker, with your wallet never more than one command away.
 
-- **Live model catalog** — Pi asks tokens.bd which models your key
-  may use; only those appear in the `/model` picker, with their
-  real prices and limits.
-- **No hardcoded model IDs** — when tokens.bd adds, removes, or
-  reprices a model, Pi sees the change automatically. No extension
-  update, no configuration files to maintain.
-- **Balance at a glance** — `/tokens status` shows your plan, usage
-  windows, credits, and wallet balance.
-- **Cost before you send** — `/tokens count <text>` estimates
-  input tokens and cost without sending or billing anything.
-- **Works offline** — the last fetched model list is cached, so
-  models stay browsable without a connection.
+</div>
 
-## Requirements
+---
 
-- [Pi](https://pi.dev) installed.
-- A tokens.bd API key (`tok_live_...`) — create one at
-  [tokens.bd/dashboard/keys](https://tokens.bd/dashboard/keys).
+## ✨ Why you'll love it
 
-## Installation
+- 🎛️ **A catalog that keeps itself fresh** — Pi asks tokens.bd which models
+  your key may use. New model? Retired model? Price change? It just shows
+  up. No config files, no extension updates, no tears.
+- 🎯 **Only models you can actually call** — the picker never teases you
+  with a model your key can't use, and every entry carries its real price
+  and limits.
+- 👛 **Your balance, at a glance** — `/tokens status` shows your plan,
+  usage windows with reset countdowns, credits, wallet (in $ and ৳), what
+  paid for your last request, and your key's spend cap.
+- 🧮 **Count before you send** — `/tokens count <text>` estimates a
+  prompt's input tokens and cost before you spend a single byte. Free,
+  always.
+- 🚪 **One key, three doors** — OpenAI-compatible, Responses, and
+  Anthropic Messages endpoints, all under the same key (details below).
+- ✈️ **Works offline** — the last fetched catalog is cached, so models
+  stay browsable without a connection.
+- 🧱🚫 **No hardcoded model IDs. Ever.** — not as a promise, as a
+  CI-enforced invariant. The catalog always comes live from the gateway.
 
-Install the extension:
+## 🚀 60-second setup
+
+**1. Install**
 
 ```sh
 pi install git:github.com/ashik-maybe/pi-tokens.bd
 ```
 
-Just trying it out? Run it once without installing:
+Just visiting? `pi -e git:github.com/ashik-maybe/pi-tokens.bd` runs it
+once, no install required.
 
-```sh
-pi -e git:github.com/ashik-maybe/pi-tokens.bd
+**2. Add your key** — inside Pi:
+
+```
+/login tokens.bd
 ```
 
-Then add your API key — see [Configuration](#configuration).
-
-## Configuration
-
-### Authentication
-
-In Pi, run `/login tokens.bd` and paste your key. Prefer
-environment variables (scripts, CI)? Set `TOKENS_API_KEY` instead:
+…or via environment variable, if scripts and CI are your thing:
 
 ```sh
 export TOKENS_API_KEY="tok_live_..."
 ```
 
-Either works, and one key covers every model and provider variant
-below.
+Grab a key at [tokens.bd/dashboard/keys](https://tokens.bd/dashboard/keys).
+One key covers everything below.
 
-> Tip: give your key a monthly spend cap at tokens.bd. The gateway
-> enforces it server-side, so a runaway session cannot surprise
-> you.
+> [!TIP]
+> Set a monthly spend cap on your key at tokens.bd. The gateway enforces
+> it server-side — a runaway session can't surprise your wallet.
 
-## Usage
+**3. Pick a model and chat**
 
-Pick a model with `/model` and chat. You will only see models your
-key can actually call — nothing you cannot use.
+```
+/model
+```
 
-Looking around is free: listing models, checking your balance, and
-counting tokens are never billed.
+That's it. Happy hacking 🎉
 
-### Commands
+## 🎮 Commands worth knowing
 
-- `/tokens status` — plan, usage windows (with reset countdowns),
-  credits, wallet balance (in $ and ৳), what pays for your
-  requests, your key's spend cap, and details about the model you
-  are using. (Pi's footer still shows session tokens and estimated
-  cost as usual.)
-- `/tokens count <text>` — count the input tokens (and estimate
-  the cost) of a prompt before sending it. Nothing is sent or
-  billed.
-
-History and charts live at tokens.bd: the
-[dashboard usage page](https://tokens.bd/dashboard/usage) offers
-30 days of history and a CSV export, and email alerts at
-50/75/90/100% of a usage window can be enabled under Notifications
-there.
-
-### Provider variants
-
-Behind the scenes, tokens.bd speaks three slightly different
-dialects, so the extension registers three provider names that all
-use the same key and the same model list:
-
-| Provider | Use it when… |
+| Command | What it does |
 | --- | --- |
-| `tokens.bd` | …in doubt (the default) |
+| `/tokens status` | plan, usage windows with reset countdowns, credits, wallet ($/৳), what pays for your requests, spend cap, current-model notes |
+| `/tokens count <text>` | input tokens + estimated cost for a prompt — nothing sent, nothing billed |
+| `/tokens count --model <id> <text>` | same, priced against a specific model |
+
+`/tokens` on its own is just shorthand for `/tokens status`.
+
+A taste (illustrative output):
+
+```
+/tokens count Summarize this repo in three bullets
+→ deepseek-v4-flash: input_tokens=9 (provider-exact, not billed)
+  Input cost ≈ $0.00003 USD at $3.40/M
+```
+
+And `/tokens status` answers the eternal question — _"how much have I
+burned?"_ — with your plan, usage windows, credits, wallet balance in
+dollars and taka, and what your last request was paid with.
+
+> [!NOTE]
+> Browsing models, checking your balance, and counting tokens are
+> **never billed**. Only actual inference costs money.
+
+## 🚪 One key, three doors
+
+tokens.bd speaks three slightly different dialects, so the extension
+registers three provider names — same key, same live catalog:
+
+| Provider | Reach for it when… |
+| --- | --- |
+| `tokens.bd` | in doubt — the default door |
 | `tokens.bd-responses` | a model only answers on the Responses endpoint |
 | `tokens.bd-messages` | a model only answers on the Anthropic Messages endpoint |
 
-Which models work where depends on their upstream provider. If
-you hit an `endpoint_not_supported_for_model` error, switch
-provider variant in `/model` — same model, different door.
+Hit an `endpoint_not_supported_for_model` error? Same model, different
+door — switch provider variant in `/model` and carry on.
 
-## Known limitations
+## ⚠️ Small print
 
-- **Offline catalog**: Pi keeps the last model list it fetched, so
-  you can still browse and pick models without a connection. New
-  prices need a live fetch (`pi update --models` refreshes them).
-- **Input types**: images work; PDFs, audio, and video do not
-  (yet). Pi can only declare text/image inputs, so models that
-  accept more gateway-side cannot say so here.
-- **Rare missing prices**: if a model's price is missing
-  everywhere, Pi shows $0 but the gateway still bills its real
-  price. `/tokens status` tells you how many models are priced.
-- **Tool support** is decided by the gateway, not this extension.
-  If a model cannot use tools, `/tokens status` labels it
-  "no tools".
+- **Offline prices can go stale** — Pi keeps the last catalog it fetched,
+  so you can keep browsing without a connection. Refresh the numbers
+  anytime with `pi update --models`.
+- **Text & images only** — images work; PDFs, audio, and video aren't
+  declarable in Pi yet, even if the gateway would accept them.
+- **Rare $0 prices** — if a model's price is missing everywhere, Pi shows
+  $0 but the gateway still bills its real price. `/tokens status` reports
+  how many models are priced.
+- **Tool support** is the gateway's call, not this extension's. Models
+  that can't use tools are labeled as such in `/tokens status`.
 
-## Upgrading
+## ⬆️ Coming from 1.0?
 
-Version 1.0.0 simplified everything: the automatic model-picking
-features ("ladders" and virtual names such as `tokens.bd/fast`)
-were removed — pick a real model in `/model` instead. Old settings
-files (`~/.pi/agent/tokens-ladder.json`, `TOKENS_FAST`, …) are
-simply ignored; your key and real model choices are unaffected.
-See [`CHANGELOG.md`](CHANGELOG.md) for details.
+Version 1.0.0 simplified everything: the old automatic model-picking
+("ladders", virtual names like `tokens.bd/fast`) is gone — pick a real
+model in `/model` instead. Old settings (`~/.pi/agent/tokens-ladder.json`,
+`TOKENS_FAST`, …) are simply ignored; your key and model choices are
+untouched. Details in [`CHANGELOG.md`](CHANGELOG.md).
 
-## Development
+## 🛠️ For hackers
 
 ```sh
 git clone https://github.com/ashik-maybe/pi-tokens.bd.git
@@ -150,17 +145,25 @@ npm install
 ./scripts/verify.sh
 ```
 
-`verify.sh` typechecks the extension, enforces the
-no-hardcoded-model-IDs invariant over `src/`, runs the unit tests
-in `tests/`, and smoke-tests offline model listing.
+`verify.sh` typechecks the extension, enforces the no-hardcoded-model-IDs
+rule over `src/`, runs the test suite, and smoke-tests offline model
+listing. The green badge up top guarantees the sparkle is load-bearing.
 
-## Resources
+## 🔗 Resources
 
-- tokens.bd documentation: <https://tokens.bd/docs>
-- Report a problem:
-  <https://github.com/ashik-maybe/pi-tokens.bd/issues>
-- Changes by version: [`CHANGELOG.md`](CHANGELOG.md)
+- 📚 tokens.bd documentation — <https://tokens.bd/docs>
+- 📊 30 days of usage history and CSV export at the
+  [dashboard](https://tokens.bd/dashboard/usage) — plus optional email
+  alerts at 50/75/90/100% of a usage window, under Notifications there
+- 🐛 Report a problem — <https://github.com/ashik-maybe/pi-tokens.bd/issues>
+- 📜 Changes by version — [`CHANGELOG.md`](CHANGELOG.md)
 
-## License
+---
 
-MIT — see [`LICENSE`](LICENSE).
+<div align="center">
+
+Made with ⚡ for people who'd rather chat than configure.
+
+📄 MIT — see [`LICENSE`](LICENSE).
+
+</div>
