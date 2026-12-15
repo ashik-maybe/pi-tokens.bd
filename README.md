@@ -85,14 +85,6 @@ That's it. Happy hacking 🎉
 
 `/tokens` on its own is just shorthand for `/tokens status`.
 
-A taste (illustrative output):
-
-```
-/tokens count Summarize this repo in three bullets
-→ deepseek-v4-flash: input_tokens=9 (provider-exact, not billed)
-  Input cost ≈ $0.00003 USD at $3.40/M
-```
-
 And `/tokens status` answers the eternal question — _"how much have I
 burned?"_ — with your plan, usage windows, credits, wallet balance in
 dollars and taka, and what your last request was paid with.
