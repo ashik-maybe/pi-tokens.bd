@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-15
+
 ### Changed
 
 - Command renamed: `/tokens` → `/tokensbd` (`status`/`count` subcommands
@@ -261,7 +263,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `pi install git:github.com/ashik-maybe/tokens.bd-adapter-for-pi.dev`
   is the supported install path; pin by tag, e.g. `@v0.5.0`.
 
-[Unreleased]: https://github.com/ashik-maybe/pi-tokens.bd/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/ashik-maybe/pi-tokens.bd/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/ashik-maybe/pi-tokens.bd/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/ashik-maybe/pi-tokens.bd/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/ashik-maybe/pi-tokens.bd/compare/v0.6.0...v1.0.0
 [0.6.0]: https://github.com/ashik-maybe/pi-tokens.bd/compare/v0.5.0...v0.6.0
