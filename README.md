@@ -24,10 +24,10 @@ feel native: your key, your models, your real prices — straight in the
 - 🎯 **Only models you can actually call** — the picker never teases you
   with a model your key can't use, and every entry carries its real price
   and limits.
-- 👛 **Your balance, at a glance** — `/tokens status` shows your plan,
+- 👛 **Your balance, at a glance** — `/tokensbd status` shows your plan,
   usage windows with reset countdowns, credits, wallet (in $ and ৳), what
   paid for your last request, and your key's spend cap.
-- 🧮 **Count before you send** — `/tokens count <text>` estimates a
+- 🧮 **Count before you send** — `/tokensbd count <text>` estimates a
   prompt's input tokens and cost before you spend a single byte. Free,
   always.
 - 🚪 **One key, three doors** — OpenAI-compatible, Responses, and
@@ -79,13 +79,13 @@ That's it. Happy hacking 🎉
 
 | Command | What it does |
 | --- | --- |
-| `/tokens status` | plan, usage windows with reset countdowns, credits, wallet ($/৳), what pays for your requests, spend cap, current-model notes |
-| `/tokens count <text>` | input tokens + estimated cost for a prompt — nothing sent, nothing billed |
-| `/tokens count --model <id> <text>` | same, priced against a specific model |
+| `/tokensbd status` | plan, usage windows with reset countdowns, credits, wallet ($/৳), what pays for your requests, spend cap, current-model notes |
+| `/tokensbd count <text>` | input tokens + estimated cost for a prompt — nothing sent, nothing billed |
+| `/tokensbd count --model <id> <text>` | same, priced against a specific model |
 
-`/tokens` on its own is just shorthand for `/tokens status`.
+`/tokensbd` on its own is just shorthand for `/tokensbd status`.
 
-And `/tokens status` answers the eternal question — _"how much have I
+And `/tokensbd status` answers the eternal question — _"how much have I
 burned?"_ — with your plan, usage windows, credits, wallet balance in
 dollars and taka, and what your last request was paid with.
 
@@ -115,10 +115,10 @@ door — switch provider variant in `/model` and carry on.
 - **Text & images only** — images work; PDFs, audio, and video aren't
   declarable in Pi yet, even if the gateway would accept them.
 - **Rare $0 prices** — if a model's price is missing everywhere, Pi shows
-  $0 but the gateway still bills its real price. `/tokens status` reports
+  $0 but the gateway still bills its real price. `/tokensbd status` reports
   how many models are priced.
 - **Tool support** is the gateway's call, not this extension's. Models
-  that can't use tools are labeled as such in `/tokens status`.
+  that can't use tools are labeled as such in `/tokensbd status`.
 
 ## 🛠️ For hackers
 

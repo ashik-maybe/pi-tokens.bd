@@ -2,8 +2,8 @@
 //
 // lastRequestId     — x-tokens-request-id of the last tokens.bd response
 // lastHeaderSnapshot— window/credits/wallet headers of the last response,
-//                     shown by /tokens status (no persistent footer UI)
-// diagnostics       — last catalog fetch outcome (for /tokens status)
+//                     shown by /tokensbd status (no persistent footer UI)
+// diagnostics       — last catalog fetch outcome (for /tokensbd status)
 // modelPricing      — id -> USD/1M prices from the last catalog fetch
 
 export interface HeaderSnapshot {

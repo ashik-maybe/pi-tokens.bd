@@ -6,7 +6,7 @@
 // the user selects a real model in /model.
 //
 // Remaining-allowance data is captured passively from tokens.bd's
-// per-response headers and shown on demand by /tokens status.
+// per-response headers and shown on demand by /tokensbd status.
 // No polling, no persistent footer segment.
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -93,7 +93,7 @@ export default function (pi: ExtensionAPI) {
   pi.registerProvider(makeProvider(PROVIDER_ID_RESPONSES, "Tokens.bd (Responses)"));
   pi.registerProvider(makeProvider(PROVIDER_ID_MESSAGES, "Tokens.bd (Messages)"));
 
-  // Capture request-id + allowance headers for /tokens status.
+  // Capture request-id + allowance headers for /tokensbd status.
   // The cast is required because Pi's hook types don't include this event.
   pi.on("after_provider_response" as any, async (event: any, _ctx: any) => {
     try {
@@ -139,7 +139,7 @@ export default function (pi: ExtensionAPI) {
     } catch { /* swallow: display-only hook */ }
   });
 
-  // Display-only last-error capture for /tokens status (no classification,
+  // Display-only last-error capture for /tokensbd status (no classification,
   // no routing effect): pull the gateway `code` out of Pi's error message.
   pi.on("message_end" as any, async (event: any, _ctx: any) => {
     try {

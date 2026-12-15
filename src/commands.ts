@@ -1,4 +1,4 @@
-// /tokens commands: direct wrappers over documented endpoints only.
+// /tokensbd commands: direct wrappers over documented endpoints only.
 //   status — GET /v1/tokens/usage (free, unmetered)
 //   count  — POST /v1/messages/count_tokens (never billed; may be an
 //            estimate — the x-tokens-estimated header says which)
@@ -47,7 +47,7 @@ export function registerTokensCommands(pi: any): void {
     }
     const text = textParts.join(" ").trim();
     if (!text) {
-      ctx.ui.notify("Usage: /tokens count [--model <id>] <text>", "warning");
+      ctx.ui.notify("Usage: /tokensbd count [--model <id>] <text>", "warning");
       return;
     }
     // Local guard only: counting has its own server-side throttle
@@ -99,7 +99,7 @@ export function registerTokensCommands(pi: any): void {
     }
   }
 
-  pi.registerCommand("tokens", {
+  pi.registerCommand("tokensbd", {
     description: "tokens.bd: /tokens status (plan/windows/wallet) | count (input tokens)",
     handler: async (args: any, ctx: any) => {
       const raw: string = Array.isArray(args) ? args.join(" ") : String(args ?? "");
@@ -108,9 +108,9 @@ export function registerTokensCommands(pi: any): void {
       try {
         if (mode === "status") return await statusHandler(parts.slice(1), ctx);
         if (mode === "count") return await countHandler(parts.slice(1), ctx);
-        ctx.ui.notify("Usage: /tokens status | /tokens count [--model <id>] <text>", "info");
+        ctx.ui.notify("Usage: /tokensbd status | /tokensbd count [--model <id>] <text>", "info");
       } catch (err) {
-        try { ctx.ui.notify(`/tokens ${mode} failed: ${(err as Error).message || String(err)}`, "error"); } catch { /* ignore */ }
+        try { ctx.ui.notify(`/tokensbd ${mode} failed: ${(err as Error).message || String(err)}`, "error"); } catch { /* ignore */ }
       }
     },
   });

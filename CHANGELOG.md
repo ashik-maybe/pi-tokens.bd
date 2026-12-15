@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Command renamed: `/tokens` → `/tokensbd` (`status`/`count` subcommands
+  unchanged); the generic `/tokens` name is no longer registered, so it
+  can never collide with another extension.
 - README rewritten in a standard format (features, requirements,
   installation, configuration, usage, known limitations, development,
   resources); CHANGELOG normalized to the Keep a Changelog format.
