@@ -10,6 +10,6 @@ fi
 rm -rf dist-test
 trap 'rm -rf dist-test' EXIT
 node_modules/.bin/tsc --outDir dist-test
-node --test tests/
+node --test tests/*.test.mjs
 PI=$(command -v pi || echo "$HOME/.local/share/mise/installs/pi/latest/pi/pi")
 "$PI" --offline -e "$(pwd)/src/index.ts" --list-models >/dev/null 2>&1
