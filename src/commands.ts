@@ -100,7 +100,7 @@ export function registerTokensCommands(pi: any): void {
   }
 
   pi.registerCommand("tokensbd", {
-    description: "tokens.bd: /tokens status (plan/windows/wallet) | count (input tokens)",
+    description: "tokens.bd: /tokensbd status (plan/windows/wallet) | count (input tokens)",
     handler: async (args: any, ctx: any) => {
       const raw: string = Array.isArray(args) ? args.join(" ") : String(args ?? "");
       const parts = raw.trim().split(/\s+/).filter(Boolean);
